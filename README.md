@@ -1,8 +1,8 @@
-To run: `streamlit run app.py`.
+Interactive phase portrait of the SRF-PLL under unbalanced voltage.
 
-Standalone web page: open `web/index.html` in a browser.
+To run: open `web/index.html` in a browser.
 
-To test the web page against the Python models and SciPy:
+To test (requires [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 uv run playwright install chromium  # only once

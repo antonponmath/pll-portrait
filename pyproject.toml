@@ -1,29 +1,22 @@
 [project]
 name = "pll-portrait"
 version = "0.1.0"
-description = "Add your description here"
+description = "Interactive phase portrait of the SRF-PLL under unbalanced voltage"
 readme = "README.md"
 authors = [
     { name = "antonponmath", email = "48967349+antonponmath@users.noreply.github.com" }
 ]
 requires-python = ">=3.14"
-dependencies = [
-    "numpy>=2.5.2",
-    "scipy>=1.18.0",
-    "matplotlib>=3.11.1",
-    "streamlit>=1.64.0",
-]
+dependencies = []
 
-[project.scripts]
-pll-portrait = "pll_portrait:main"
-
-[build-system]
-requires = ["uv_build>=0.12.2,<0.13.0"]
-build-backend = "uv_build"
+# The app is web/index.html, Python is only used to test it
+[tool.uv]
+package = false
 
 [dependency-groups]
 dev = [
+    "numpy>=2.5.2",
     "playwright>=1.66.1",
     "pytest>=9.1.1",
-    "ruff>=0.16.2",
+    "scipy>=1.18.0",
 ]
