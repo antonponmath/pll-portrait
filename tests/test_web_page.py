@@ -284,8 +284,8 @@ def test_only_coefficients_matter(run_js: RunJS) -> None:
     np.testing.assert_allclose(rescaled["cycle"], original["cycle"], atol=1e-9)
 
 
-@pytest.mark.parametrize("ki", [20, 100, 296, 1000])
-@pytest.mark.parametrize("kp", [0.3, 0.785, 2.5])
+@pytest.mark.parametrize("ki", [20, 100, 182, 1000])
+@pytest.mark.parametrize("kp", [0.3, 0.483, 2.5])
 def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     """Computes and draws the portrait for the whole range of the unbalance slider."""
     count = run_js(

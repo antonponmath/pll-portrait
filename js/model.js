@@ -1,9 +1,9 @@
 // ---------- Parameters ----------
 
 export const PLL = {
-  kp: 0.785, // PI controller, proportional gain
-  ki: 296, // PI controller, integral gain
-  voltage: 200, // nominal voltage magnitude V
+  kp: 0.483, // PI controller, proportional gain
+  ki: 182, // PI controller, integral gain
+  voltage: 325, // nominal voltage amplitude V, the peak of 230 V RMS
   frequency: 2 * Math.PI * 50, // grid frequency in rad/s
 };
 
