@@ -22,49 +22,6 @@ class System:
 
 
 @dataclass(kw_only=True)
-class LinearPendulum(System):
-    """Linear pendulum for testing."""
-
-    stiffness: float = 1.0
-    damping: float = 1.0
-
-    def __post_init__(self) -> None:
-        D = self.damping**2 - 4 * self.stiffness  # discriminant
-        if D < 0:
-            # oscillatory case: take 100 samples over one period
-            frequency = sqrt(-D) / 2
-            period = 2 * pi / frequency
-            self.max_step = period / 100
-        else:
-            # overdamped case: take 100 samples over the 95% settling time
-            convergence_rate = (self.damping - sqrt(D)) / 2
-            settling_time = 3.0 / convergence_rate  # 3.0 ≈ -ln(0.05)
-            self.max_step = settling_time / 100
-
-    def __call__(self, _time: float, state: PlanarState) -> PlanarState:
-        x, y = state
-        dx = y
-        dy = -self.stiffness * x - self.damping * y
-        return (dx, dy)
-
-
-@dataclass(kw_only=True)
-class VanDerPol(System):
-    """Van der Pol oscillator for testing."""
-
-    damping: float = 1.0
-
-    def __post_init__(self) -> None:
-        self.max_step = 2 * pi / 100
-
-    def __call__(self, _time: float, state: PlanarState) -> PlanarState:
-        x, y = state
-        dx = y
-        dy = self.damping * (1 - x**2) * y - x
-        return (dx, dy)
-
-
-@dataclass(kw_only=True)
 class MetaSRFPLL(System):
     """SRF-PLL template to handle basic parameters"""
 

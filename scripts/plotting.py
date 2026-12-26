@@ -4,8 +4,6 @@ from pll_portrait.drawing import draw_comparison_srf_pll_portrait
 from pll_portrait.models import (
     ComparisonSRFPLL,
     ForcedSRFPLL,
-    LinearPendulum,
-    VanDerPol,
 )
 
 
