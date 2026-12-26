@@ -181,17 +181,34 @@ const T_CYCLE = 1000;
 const CYCLE_TOLERANCE = 1e-5;
 const MIN_CYCLE_SIZE = 1e-3;
 
+// Side on which a separatrix leaves the strip |β| < π in reverse time
+const EXIT_LEFT = "exit left";
+const EXIT_RIGHT = "exit right";
+const NO_EXIT = "no exit";
+
+// What bounds the estimate of the lock-in domain
+const TWO_SEPARATRICES = "two separatrices"; // Fig. 4a
+const ONE_SEPARATRIX = "one separatrix"; // Fig. 4b: the lower one turns back and closes the domain
+const NO_ESTIMATE = "no estimate"; // the lower separatrix never leaves the strip
+
+// The case depends on where the lower separatrix, which starts at β = -π, leaves the strip
+const LOCKIN_CASE_BY_EXIT = {
+  [EXIT_RIGHT]: TWO_SEPARATRICES,
+  [EXIT_LEFT]: ONE_SEPARATRIX,
+  [NO_EXIT]: NO_ESTIMATE,
+};
+
 // Stable separatrix of a saddle at (±π, zeta), traced in reverse time.
-// exit: side on which it leaves the strip |β| < π (±1), or 0 if it never does.
+// exit: EXIT_LEFT, EXIT_RIGHT or NO_EXIT
 function separatrix(system, saddle, kappa) {
   const inward = -Math.sign(saddle[0]);
   const start = [saddle[0] + inward * SADDLE_OFFSET, saddle[1] - inward * SADDLE_OFFSET];
-  let exit = 0;
+  let exit = NO_EXIT;
   const events = [
     {
       value: ([b]) => Math.abs(b) - Math.PI,
       direction: +1,
-      onCrossing: ([b]) => { exit = Math.sign(b); return true; },
+      onCrossing: ([b]) => { exit = b < 0 ? EXIT_LEFT : EXIT_RIGHT; return true; },
     },
     { // In reverse time, solutions get stuck on the segment between A- and A+. Stop slightly
       // before it: on the segment itself the step size would shrink to zero.
@@ -237,126 +254,205 @@ function computePortrait(pll, kappa) {
   const slipLower = separatrix(right, [-Math.PI, zMinus], kappa);
   const lockinUpper = separatrix(left, [Math.PI, zMinus], kappa);
   const lockinLower = separatrix(left, [-Math.PI, zPlus], kappa);
-
-  // The lower separatrix either crosses the strip (Fig. 4a), turns back and bounds the lock-in
-  // domain on its own (Fig. 4b), or never leaves the strip, and then there is no estimate.
-  const wrapped = lockinLower.exit === -1;
-  const lost = lockinLower.exit === 0;
+  const lockinCase = LOCKIN_CASE_BY_EXIT[lockinLower.exit];
 
   const samples = [];
   let domain = null;
   let cycle = null;
-  if (!lost) {
-    const upperEnd = (wrapped ? lockinLower : lockinUpper).points.at(-1)[1];
+  if (lockinCase !== NO_ESTIMATE) {
+    const upperBound = lockinCase === ONE_SEPARATRIX ? lockinLower : lockinUpper;
+    const upperEnd = upperBound.points.at(-1)[1];
     const first = findCycle(left, [-Math.PI + SADDLE_OFFSET, (upperEnd + zPlus) / 2]);
     cycle = first.cycle;
     samples.push(first.points);
     domain = lockinLower.points;
-    if (!wrapped) {
-      domain = domain.concat(lockinUpper.points);
-      const lowerEnd = lockinLower.points.at(-1)[1];
-      samples.push(findCycle(left, [Math.PI - SADDLE_OFFSET, (lowerEnd + zMinus) / 2]).points);
-    }
   }
-  return { zPlus, zMinus, slipUpper, slipLower, lockinUpper, lockinLower, wrapped, lost, domain, cycle, samples };
+  if (lockinCase === TWO_SEPARATRICES) {
+    domain = domain.concat(lockinUpper.points);
+    const lowerEnd = lockinLower.points.at(-1)[1];
+    samples.push(findCycle(left, [Math.PI - SADDLE_OFFSET, (lowerEnd + zMinus) / 2]).points);
+  }
+  return { zPlus, zMinus, slipUpper, slipLower, lockinUpper, lockinLower, lockinCase, domain, cycle, samples };
 }
 
-// ---------- Drawing ----------
+// ---------- Drawing: layout ----------
 
-const PLOT = { left: 55, right: 630, top: 10, bottom: 505 };
+const PLOT = { left: 55, right: 630, top: 10, bottom: 505 }; // in SVG units
 const X_LIM = 4;
 const MIN_Y_LIM = 2.4; // as in Fig. 4a-b, grows if the curves need more room
+const FAR = 100; // ζ far outside of the plot, to close the slipping regions
 
-function render(p) {
+// Arrows are placed where a curve passes these values of β...
+const SEPARATRIX_ARROW_NEAR_SADDLE = 2.5;
+const SEPARATRIX_ARROW_FAR_END = 2.7;
+const SLIP_ARROW_NEAR_SADDLE = 2.7;
+const SLIP_ARROW_FAR_END = 2.5;
+const SAMPLE_ARROW = 1.5;
+// ...or, on the limit cycle, these values of ζ
+const CYCLE_ARROW_UP = 0.1;
+const CYCLE_ARROW_DOWN = 0;
+
+// Label positions [β, ζ], chosen by eye for the gains of Fig. 4a-b
+const SLIP_LABELS = [[-3.6, 1.45], [2.7, 1.45], [-2.7, -1.45], [3.6, -1.45]];
+const LOCKIN_LABEL = [-2, 0.95];
+const NO_ESTIMATE_LABEL = [0, -1.4];
+
+// In SVG units
+const MIN_LABELLED_CYCLE_WIDTH = 50;
+const MIN_LABELLED_POINT_DISTANCE = 18;
+
+// ---------- Drawing: SVG building blocks ----------
+
+// Functions that turn points (β, ζ) into SVG markup for the given range of ζ
+function createPen(yLim) {
   const { left, right, top, bottom } = PLOT;
-  const peak = Math.max(...[p.slipUpper, p.slipLower].flatMap(({ points }) => points.map(([, z]) => Math.abs(z))));
-  const yLim = Math.max(MIN_Y_LIM, 1.02 * peak);
   const toX = (b) => left + (b + X_LIM) / (2 * X_LIM) * (right - left);
   const toY = (z) => bottom - (z + yLim) / (2 * yLim) * (bottom - top);
   const period = toX(2 * Math.PI) - toX(0);
 
   const path = (points) => "M" + points.map(([b, z]) => `${toX(b).toFixed(2)},${toY(z).toFixed(2)}`).join("L");
-  const line = (points, cls) => `<path class="${cls}" d="${path(points)}"/>`;
-  const area = (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`;
-  const dot = (b, z, cls) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="5"/>`;
-  const label = (x, y, text, cls = "") => `<text class="${cls}" x="${x}" y="${y}">${text}</text>`;
-  const symbol = (b, z, dx, dy, text, cls = "") => label(toX(b) + dx, toY(z) + dy, text, `symbol ${cls}`);
-  const tile = (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join("");
+  const text = (x, y, content, cls = "") => `<text class="${cls}" x="${x}" y="${y}">${content}</text>`;
 
-  // Arrowhead at the first point satisfying the condition, pointing forward in time
-  const arrow = (points, cls, condition, reversed = false) => {
-    const i = points.findIndex((point, j) => j > 0 && condition(point, points[j - 1]));
-    if (i < 0) return "";
-    const [from, to] = reversed ? [points[i], points[i - 1]] : [points[i - 1], points[i]];
-    const angle = Math.atan2(toY(to[1]) - toY(from[1]), toX(to[0]) - toX(from[0])) * 180 / Math.PI;
-    return `<path class="${cls} arrow" d="M8,0L-7,5L-3,0L-7,-5Z" transform="translate(${toX(to[0])} ${toY(to[1])}) rotate(${angle})"/>`;
+  return {
+    yLim,
+    toX,
+    toY,
+    text,
+    line: (points, cls) => `<path class="${cls}" d="${path(points)}"/>`,
+    area: (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`,
+    dot: ([b, z], cls) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="5"/>`,
+    // Math symbol, shifted from the point by (dx, dy) SVG units
+    symbol: ([b, z], content, cls = "", dx = 0, dy = 0) => text(toX(b) + dx, toY(z) + dy, content, `symbol ${cls}`),
+    // Repeats the content on the neighboring periods of β
+    tile: (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join(""),
+    // Arrowhead at the first point where condition(point, previousPoint) holds. Set reversed for
+    // curves traced in reverse time, so that the arrow points forward in time.
+    arrow: (points, cls, condition, { reversed = false } = {}) => {
+      const i = points.findIndex((point, j) => j > 0 && condition(point, points[j - 1]));
+      if (i < 0) return "";
+      const [from, to] = reversed ? [points[i], points[i - 1]] : [points[i - 1], points[i]];
+      const angle = Math.atan2(toY(to[1]) - toY(from[1]), toX(to[0]) - toX(from[0])) * 180 / Math.PI;
+      return `<path class="${cls} arrow" d="M8,0L-7,5L-3,0L-7,-5Z" transform="translate(${toX(to[0])} ${toY(to[1])}) rotate(${angle})"/>`;
+    },
   };
-  const passes = (value) => ([b], [previous]) => (b - value) * (previous - value) <= 0;
+}
 
-  const FAR = 100;
-  const fills = area([...p.slipUpper.points, [-Math.PI, FAR], [Math.PI, FAR]], "slip-fill")
-    + area([...p.slipLower.points, [Math.PI, -FAR], [-Math.PI, -FAR]], "slip-fill")
-    + (p.domain ? area(p.domain, "lockin-fill") : "");
+// Condition for pen.arrow: the curve passes the given value of β
+const passes = (value) => ([b], [previous]) => (b - value) * (previous - value) <= 0;
 
-  const lines = line(p.slipUpper.points, "slip-line")
-    + line(p.slipLower.points, "slip-line")
-    + line(p.lockinUpper.points, `lockin-line${p.wrapped || p.lost ? " dotted" : ""}`)
-    + line(p.lockinLower.points, "lockin-line")
-    + arrow(p.slipUpper.points, "slip-line", passes(2.7), true)
-    + arrow(p.slipUpper.points, "slip-line", passes(-2.5), true)
-    + arrow(p.slipLower.points, "slip-line", passes(-2.7), true)
-    + arrow(p.slipLower.points, "slip-line", passes(2.5), true)
-    + (p.wrapped || p.lost ? "" : arrow(p.lockinUpper.points, "lockin-line", passes(2.5), true)
-      + arrow(p.lockinUpper.points, "lockin-line", passes(-2.7), true))
-    + arrow(p.lockinLower.points, "lockin-line", passes(-2.5), true)
-    + (p.lost ? "" : arrow(p.lockinLower.points, "lockin-line", ([b], [previous]) =>
-      p.wrapped ? b < -2.7 && b < previous : b > 2.7, true));
+// ---------- Drawing: layers of the portrait ----------
 
-  let center = p.samples.map((points) => line(points, "sample-line")
-    + arrow(points, "sample-line", passes(-1.5)) + arrow(points, "sample-line", passes(1.5))).join("");
-  if (p.cycle) {
-    center += area(p.cycle, "cycle");
-    const width = toX(Math.max(...p.cycle.map(([b]) => b))) - toX(Math.min(...p.cycle.map(([b]) => b)));
-    if (width > 50) {
-      center += arrow(p.cycle, "cycle", ([, z], [, previous]) => z >= 0.1 && previous < 0.1)
-        + arrow(p.cycle, "cycle", ([, z], [, previous]) => z <= 0 && previous > 0)
-        + symbol(0, (p.zPlus + p.zMinus) / 2, -16, 0, "ℰ", "cycle-text");
-    }
+function drawRegions(pen, { slipUpper, slipLower, domain }) {
+  return pen.area([...slipUpper.points, [-Math.PI, FAR], [Math.PI, FAR]], "slip-fill")
+    + pen.area([...slipLower.points, [Math.PI, -FAR], [-Math.PI, -FAR]], "slip-fill")
+    + (domain ? pen.area(domain, "lockin-fill") : "");
+}
+
+function drawSeparatrices(pen, { slipUpper, slipLower, lockinUpper, lockinLower, lockinCase }) {
+  const arrow = (separatrix, cls, condition) => pen.arrow(separatrix.points, cls, condition, { reversed: true });
+  const upperIsBound = lockinCase === TWO_SEPARATRICES;
+
+  let svg = pen.line(slipUpper.points, "slip-line")
+    + pen.line(slipLower.points, "slip-line")
+    + pen.line(lockinUpper.points, upperIsBound ? "lockin-line" : "lockin-line dotted")
+    + pen.line(lockinLower.points, "lockin-line")
+    + arrow(slipUpper, "slip-line", passes(SLIP_ARROW_NEAR_SADDLE))
+    + arrow(slipUpper, "slip-line", passes(-SLIP_ARROW_FAR_END))
+    + arrow(slipLower, "slip-line", passes(-SLIP_ARROW_NEAR_SADDLE))
+    + arrow(slipLower, "slip-line", passes(SLIP_ARROW_FAR_END));
+  if (upperIsBound) {
+    svg += arrow(lockinUpper, "lockin-line", passes(SEPARATRIX_ARROW_NEAR_SADDLE))
+      + arrow(lockinUpper, "lockin-line", passes(-SEPARATRIX_ARROW_FAR_END));
   }
-  center += dot(0, p.zPlus, "focus") + dot(0, p.zMinus, "focus");
-  const saddles = [-Math.PI, Math.PI].map((b) => dot(b, p.zPlus, "saddle") + dot(b, p.zMinus, "saddle")).join("");
+  svg += arrow(lockinLower, "lockin-line", passes(-SEPARATRIX_ARROW_NEAR_SADDLE));
+  if (lockinCase === TWO_SEPARATRICES) {
+    svg += arrow(lockinLower, "lockin-line", ([b]) => b > SEPARATRIX_ARROW_FAR_END);
+  } else if (lockinCase === ONE_SEPARATRIX) {
+    // the curve starts and ends at β = -π, the arrow goes to the end
+    svg += arrow(lockinLower, "lockin-line", ([b], [previous]) => b < -SEPARATRIX_ARROW_FAR_END && b < previous);
+  }
+  return svg;
+}
 
+function drawSamples(pen, { samples }) {
+  return samples.map((points) => pen.line(points, "sample-line")
+    + pen.arrow(points, "sample-line", passes(-SAMPLE_ARROW))
+    + pen.arrow(points, "sample-line", passes(SAMPLE_ARROW))).join("");
+}
+
+function drawCycle(pen, { cycle, zPlus, zMinus }) {
+  if (!cycle) return "";
+  const svg = pen.area(cycle, "cycle");
+  const phases = cycle.map(([b]) => b);
+  if (pen.toX(Math.max(...phases)) - pen.toX(Math.min(...phases)) <= MIN_LABELLED_CYCLE_WIDTH) return svg;
+  return svg
+    + pen.arrow(cycle, "cycle", ([, z], [, previous]) => z >= CYCLE_ARROW_UP && previous < CYCLE_ARROW_UP)
+    + pen.arrow(cycle, "cycle", ([, z], [, previous]) => z <= CYCLE_ARROW_DOWN && previous > CYCLE_ARROW_DOWN)
+    + pen.symbol([0, (zPlus + zMinus) / 2], "ℰ", "cycle-text", -16);
+}
+
+function drawPoints(pen, { zPlus, zMinus }) {
+  return [[0, "focus"], [-Math.PI, "saddle"], [Math.PI, "saddle"]]
+    .map(([b, cls]) => pen.dot([b, zPlus], cls) + pen.dot([b, zMinus], cls)).join("");
+}
+
+function drawLabels(pen, { zPlus, zMinus, domain, lockinCase }) {
   const named = (letter, sign) => `${letter}<tspan dy="4">${sign}</tspan>`;
-  let labels = "";
-  if (toY(p.zMinus) - toY(p.zPlus) > 18) { // skip when the points nearly coincide
-    labels += symbol(0, p.zPlus, 18, -5, named("A", "+")) + symbol(0, p.zMinus, 18, 5, named("A", "−"));
+  let svg = "";
+  if (pen.toY(zMinus) - pen.toY(zPlus) > MIN_LABELLED_POINT_DISTANCE) {
+    svg += pen.symbol([0, zPlus], named("A", "+"), "", 18, -5) + pen.symbol([0, zMinus], named("A", "−"), "", 18, 5);
     for (const b of [-Math.PI, Math.PI]) {
-      labels += symbol(b, p.zPlus, 20, -5, named("B", "+")) + symbol(b, p.zMinus, -20, 5, named("B", "−"));
+      svg += pen.symbol([b, zPlus], named("B", "+"), "", 20, -5) + pen.symbol([b, zMinus], named("B", "−"), "", -20, 5);
     }
   }
-  for (const b of [-3.6, 2.7]) labels += symbol(b, 1.45, 0, 0, "𝒮", "slip-text");
-  for (const b of [-2.7, 3.6]) labels += symbol(b, -1.45, 0, 0, "𝒮", "slip-text");
-  if (p.domain) labels += symbol(-2, 0.95, 0, 0, "𝒟", "lockin-text");
-  if (p.lost) {
-    labels += label(toX(0), toY(-1.4), "phase lock may be lost", "lockin-text");
+  svg += SLIP_LABELS.map((position) => pen.symbol(position, "𝒮", "slip-text")).join("");
+  if (domain) svg += pen.symbol(LOCKIN_LABEL, "𝒟", "lockin-text");
+  if (lockinCase === NO_ESTIMATE) {
+    const [b, z] = NO_ESTIMATE_LABEL;
+    svg += pen.text(pen.toX(b), pen.toY(z), "phase lock may be lost", "lockin-text");
   }
+  return svg;
+}
 
+function drawGrid({ toX, toY, yLim }) {
+  const { left, right, top, bottom } = PLOT;
   const vertical = (b, cls) => `<line class="${cls}" x1="${toX(b)}" x2="${toX(b)}" y1="${top}" y2="${bottom}"/>`;
   const horizontal = (z, cls) => `<line class="${cls}" x1="${left}" x2="${right}" y1="${toY(z)}" y2="${toY(z)}"/>`;
-  let grid = "";
-  for (let i = -6; i <= 6; i++) grid += vertical(i * Math.PI / 5, i % 5 ? "grid-minor" : "grid-major");
-  for (let i = -Math.floor(2 * yLim); i <= 2 * yLim; i++) grid += horizontal(i / 2, i % 4 ? "grid-minor" : "grid-major");
+  let svg = "";
+  for (let i = -6; i <= 6; i++) svg += vertical(i * Math.PI / 5, i % 5 ? "grid-minor" : "grid-major");
+  for (let i = -Math.floor(2 * yLim); i <= 2 * yLim; i++) svg += horizontal(i / 2, i % 4 ? "grid-minor" : "grid-major");
+  return svg;
+}
 
+function drawAxisLabels({ toX, toY, text }) {
+  const { left, right, top, bottom } = PLOT;
+  return [[-Math.PI, "−π"], [0, "0"], [Math.PI, "π"]].map(([b, label]) => text(toX(b), bottom + 18, label)).join("")
+    + [[-2, "−2"], [0, "0"], [2, "2"]].map(([z, label]) => text(left - 18, toY(z), label)).join("")
+    + text((left + right) / 2, bottom + 40, "β", "symbol")
+    + text(12, (top + bottom) / 2, "ζ", "symbol");
+}
+
+function render(portrait) {
+  const slipPoints = [...portrait.slipUpper.points, ...portrait.slipLower.points];
+  const peak = Math.max(...slipPoints.map(([, z]) => Math.abs(z)));
+  const pen = createPen(Math.max(MIN_Y_LIM, 1.02 * peak));
+
+  const { left, right, top, bottom } = PLOT;
+  const box = `x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"`;
   document.getElementById("plot").innerHTML = `
-    <clipPath id="clip"><rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/></clipPath>
+    <clipPath id="clip"><rect ${box}/></clipPath>
     <g clip-path="url(#clip)">
-      <rect class="background" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/>
-      ${tile(fills)}${grid}${tile(lines)}${center}${saddles}${labels}
+      <rect class="background" ${box}/>
+      ${pen.tile(drawRegions(pen, portrait))}
+      ${drawGrid(pen)}
+      ${pen.tile(drawSeparatrices(pen, portrait))}
+      ${drawSamples(pen, portrait)}
+      ${drawCycle(pen, portrait)}
+      ${drawPoints(pen, portrait)}
+      ${drawLabels(pen, portrait)}
     </g>
-    <rect class="frame" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/>
-    ${[[-Math.PI, "−π"], [0, "0"], [Math.PI, "π"]].map(([b, text]) => label(toX(b), bottom + 18, text)).join("")}
-    ${[[-2, "−2"], [0, "0"], [2, "2"]].map(([z, text]) => label(left - 18, toY(z), text)).join("")}
-    ${label((left + right) / 2, bottom + 40, "β", "symbol")}${label(12, (top + bottom) / 2, "ζ", "symbol")}`;
+    <rect class="frame" ${box}/>
+    ${drawAxisLabels(pen)}`;
 }
 
 function update() {
