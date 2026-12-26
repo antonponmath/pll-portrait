@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.14"
 dependencies = []
 
-# The app is web/index.html, Python is only used to test it
+# The app is index.html, Python is only used to test it
 [tool.uv]
 package = false
 

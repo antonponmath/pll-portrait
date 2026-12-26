@@ -1,0 +1,31 @@
+body { max-width: 640px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; color: #222; background: #fff; }
+h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+p { margin-top: 0; color: #555; }
+label { display: flex; justify-content: space-between; }
+output { font-variant-numeric: tabular-nums; }
+input { width: 100%; margin: 0.5rem 0 1rem; accent-color: #2155cd; }
+svg { display: block; width: 100%; height: auto; }
+.background { fill: #f1f1f1; }
+.grid-minor { stroke: #222; stroke-opacity: 0.08; }
+.grid-major { stroke: #222; stroke-opacity: 0.35; }
+.frame { fill: none; stroke: #222; }
+.slip-fill { fill: #f1cdcd; }
+.slip-line { fill: none; stroke: #b70404; stroke-width: 2; }
+.lockin-fill { fill: #d3ddf5; }
+.lockin-line { fill: none; stroke: #2155cd; stroke-width: 2; }
+.dotted { stroke-dasharray: 2 4; }
+.sample-line { fill: none; stroke: #a6bbeb; stroke-width: 1.2; }
+.cycle { fill: #b4e1dd; stroke: #069a8e; stroke-width: 2; }
+.arrow { stroke: none; }
+.slip-line.arrow { fill: #b70404; }
+.lockin-line.arrow { fill: #2155cd; }
+.sample-line.arrow { fill: #a6bbeb; }
+.cycle.arrow { fill: #069a8e; }
+.saddle { fill: #fff; stroke: #000; stroke-width: 1.5; }
+text { font-size: 15px; fill: #222; text-anchor: middle; dominant-baseline: middle; }
+.symbol { font-family: "Times New Roman", serif; font-style: italic; font-size: 18px; }
+.slip-text { fill: #b70404; }
+.lockin-text, .cycle-text, .lost-text { paint-order: stroke; stroke-width: 4; stroke-linejoin: round; }
+.lockin-text { fill: #2155cd; stroke: #d3ddf5; }
+.lost-text { fill: #2155cd; stroke: #f1f1f1; }
+.cycle-text { fill: #06766d; stroke: #b4e1dd; font-size: 13px; }

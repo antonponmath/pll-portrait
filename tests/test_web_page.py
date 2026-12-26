@@ -1,10 +1,13 @@
-"""Tests of web/index.html: runs the page's own functions in a headless browser and compares
+"""Tests of the web page: runs the page's own functions in a headless browser and compares
 them with SciPy, exact solutions and the reference paper."""
 
 import json
 from collections.abc import Callable, Iterator
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from math import cos, pi, sin, sqrt
 from pathlib import Path
+from threading import Thread
 from typing import Any
 
 import numpy as np
@@ -12,7 +15,8 @@ import pytest
 from playwright.sync_api import Browser, sync_playwright
 from scipy.integrate import solve_ivp
 
-PAGE = Path(__file__).parents[1] / "web" / "index.html"
+ROOT = Path(__file__).parents[1]
+MODULES = ["model", "integrator", "portrait", "drawing"]
 TIMEOUT_MS = 30_000
 MAX_RESULT_LENGTH = 5_000_000  # normal results are well below 1 MB
 
@@ -26,6 +30,21 @@ type State = tuple[float, float]
 type RHS = Callable[[float, State], State]
 
 
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture(scope="module")
+def url() -> Iterator[str]:
+    """Serves the page, because browsers do not load JavaScript modules from files."""
+    handler = partial(QuietHandler, directory=ROOT)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{server.server_port}/"
+        server.shutdown()
+
+
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
     with sync_playwright() as playwright:
@@ -35,19 +54,23 @@ def browser() -> Iterator[Browser]:
 
 
 @pytest.fixture
-def run_js(browser: Browser) -> Iterator[RunJS]:
-    """Calls a JavaScript function in the page, fails if it throws or takes too long."""
+def run_js(browser: Browser, url: str) -> Iterator[RunJS]:
+    """Calls a JavaScript function in the page, fails if it throws or takes too long.
+    The function can use everything that the modules export."""
     page = browser.new_page()
-    page.goto(PAGE.as_uri())
+    page.goto(url)
 
     def run(function: str, argument: Any = None) -> Any:
         # Started from a timer, because page.evaluate() would wait for a frozen page forever
         page.evaluate(
-            """([source, argument, maxLength]) => {
+            """([source, argument, maxLength, modules]) => {
                 window.outcome = null;
-                setTimeout(() => {
+                setTimeout(async () => {
                     try {
-                        const json = JSON.stringify(eval(source)(argument));
+                        const imported = await Promise.all(modules.map((name) => import(`/js/${name}.js`)));
+                        const names = Object.assign({}, ...imported);
+                        const run = Function(...Object.keys(names), `return (${source})`)(...Object.values(names));
+                        const json = JSON.stringify(run(argument));
                         if (json.length > maxLength) throw Error(`Result too long: ${json.length}`);
                         window.outcome = { json };
                     } catch (error) {
@@ -55,7 +78,7 @@ def run_js(browser: Browser) -> Iterator[RunJS]:
                     }
                 });
             }""",
-            [function, argument, MAX_RESULT_LENGTH],
+            [function, argument, MAX_RESULT_LENGTH, MODULES],
         )
         page.wait_for_function("window.outcome", timeout=TIMEOUT_MS)
         outcome = page.evaluate("window.outcome")
