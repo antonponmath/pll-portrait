@@ -108,9 +108,9 @@ class ComparisonSRFPLL(MetaSRFPLL):
             )
         else:
             if z >= self.z_top:
-                G = (z - self.z_plus) * self.mu_max
+                G = (z - self.z_plus) / self.mu_min
             elif z < self.z_bottom:
-                G = (z - self.z_minus) * self.mu_min
+                G = (z - self.z_minus) / self.mu_max
             else:
                 G = 2 / 3 * sqrt((z + 1) ** 3 / 3 / (1 - self.unbalance_factor**2))
         db = -self.C1 * sin(b) + G
