@@ -3,44 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nonlinear pendulum</title>
+<title>Portrait of SRF-PLL</title>
 <style>
-  body { max-width: 560px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; color: #222; background: #fff; }
+  body { max-width: 640px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; color: #222; background: #fff; }
   h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
   p { margin-top: 0; color: #555; }
   label { display: flex; justify-content: space-between; }
   output { font-variant-numeric: tabular-nums; }
   input { width: 100%; margin: 0.5rem 0 1rem; accent-color: #2155cd; }
   svg { display: block; width: 100%; height: auto; }
-  .grid { stroke: #ccc; stroke-width: 1; }
+  .background { fill: #f1f1f1; }
+  .grid-minor { stroke: #222; stroke-opacity: 0.08; }
+  .grid-major { stroke: #222; stroke-opacity: 0.35; }
   .frame { fill: none; stroke: #222; }
-  .trajectory { fill: none; stroke: #2155cd; stroke-width: 2; stroke-linejoin: round; }
-  .start { fill: #fff; stroke: #222; stroke-width: 1.5; }
+  .slip-fill { fill: #f1cdcd; }
+  .slip-line { fill: none; stroke: #b70404; stroke-width: 2; }
+  .lockin-fill { fill: #d3ddf5; }
+  .lockin-line { fill: none; stroke: #2155cd; stroke-width: 2; }
+  .dotted { stroke-dasharray: 2 4; }
+  .sample-line { fill: none; stroke: #a6bbeb; stroke-width: 1.2; }
+  .cycle { fill: #b4e1dd; stroke: #069a8e; stroke-width: 2; }
+  .arrow { stroke: none; }
+  .slip-line.arrow { fill: #b70404; }
+  .lockin-line.arrow { fill: #2155cd; }
+  .sample-line.arrow { fill: #a6bbeb; }
+  .cycle.arrow { fill: #069a8e; }
+  .focus { fill: #000; }
+  .saddle { fill: #fff; stroke: #000; stroke-width: 1.5; }
   text { font-size: 15px; fill: #222; text-anchor: middle; dominant-baseline: middle; }
+  .symbol { font-family: "Times New Roman", serif; font-style: italic; font-size: 18px; }
+  .symbol tspan { font-size: 13px; font-style: normal; }
+  .slip-text { fill: #b70404; }
+  .lockin-text { fill: #2155cd; }
+  .cycle-text { fill: #069a8e; }
 </style>
 </head>
 <body>
-<h1>Nonlinear pendulum</h1>
-<p>θ″ + d θ′ + sin θ = 0, starting from (5π/6, 0)</p>
+<h1>Portrait of SRF-PLL</h1>
+<p id="parameters"></p>
 
-<label for="damping"><span>Damping d</span><output id="damping-value" for="damping"></output></label>
-<input id="damping" type="range" min="0" max="3" step="0.01" value="0.2">
+<label for="unbalance"><span>Unbalance factor κ</span><output id="unbalance-value" for="unbalance"></output></label>
+<input id="unbalance" type="range" min="0" max="30" step="0.1" value="10">
 
-<svg id="plot" viewBox="0 0 520 500" role="img" aria-label="Phase portrait: angular velocity against angle">
-  <g id="axes"></g>
-  <path id="trajectory" class="trajectory"></path>
-  <circle id="start" class="start" r="5"></circle>
-</svg>
+<svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta"></svg>
 
 <script>
 "use strict";
 
-// ---------- Model ----------
+// ---------- Parameters ----------
 
-const INITIAL_STATE = [5 * Math.PI / 6, 0];
-const T_MAX = 60;
+const PLL = {
+  kp: 0.785, // PI controller, proportional gain
+  ki: 296, // PI controller, integral gain
+  voltage: 200, // nominal voltage magnitude V
+  frequency: 2 * Math.PI * 50, // grid frequency in rad/s
+};
 
-const pendulum = (damping) => (_t, [x, y]) => [y, -Math.sin(x) - damping * y];
+// Equation (5) in the paper. The values above give C1 ≈ 0.5, C2 ≈ 0.6 as in Fig. 4a-b.
+function coefficients({ kp, ki, voltage, frequency }) {
+  return { C1: kp * voltage / frequency, C2: ki * voltage / frequency ** 2 };
+}
+
+// ---------- Model: comparison systems (16)-(18) ----------
+
+const zetaPlus = (kappa) => 2 * kappa / (1 - kappa);
+const zetaMinus = (kappa) => -2 * kappa / (1 + kappa);
+
+// Side of the comparison system. The values are the sign in front of sign(sin β) in (16a), (17a).
+const LEFT = +1;
+const RIGHT = -1;
+
+// side: LEFT or RIGHT
+function comparisonSystem({ C1, C2 }, kappa, side) {
+  const zPlus = zetaPlus(kappa);
+  const zMinus = zetaMinus(kappa);
+  const zTop = 2 * (1 + 2 * kappa) / (1 - kappa);
+  const zBottom = 2 * (1 - 2 * kappa) / (1 + kappa);
+  const lower = (z) => Math.min((z - zMinus) / (1 + kappa), (z - zPlus) / (1 - kappa)); // G(-1, z)
+  const upper = (z) => { // G(+1, z)
+    if (z >= zTop) return (z - zPlus) / (1 - kappa);
+    if (z < zBottom) return (z - zMinus) / (1 + kappa);
+    return 2 / 3 * Math.sqrt((z + 1) ** 3 / (3 * (1 - kappa ** 2)));
+  };
+  return (_t, [b, z]) => {
+    const s = Math.sin(b);
+    return [-C1 * s + (side * s < 0 ? lower(z) : upper(z)), -C2 * s];
+  };
+}
 
 // ---------- Integrator: adaptive Dormand-Prince 5(4) for planar systems ----------
 
@@ -56,21 +105,34 @@ const DP_A = [
 ];
 const DP_E = [-71 / 57600, 0, 71 / 16695, -71 / 1920, 17253 / 339200, -22 / 525, 1 / 40];
 
-// Returns the states at all accepted steps. maxStep keeps the plotted line smooth.
-function integrate(rhs, initialState, tMax, { rtol = 1e-6, atol = 1e-9, maxStep = 0.05 } = {}) {
-  let t = 0;
-  let h = Math.min(0.01, maxStep);
+// Cubic Hermite interpolation within a step of (signed) length h, x in [0, 1]
+function interpolate(y0, y1, dy0, dy1, h, x) {
+  const u = 1 - x;
+  return [0, 1].map((c) =>
+    u * u * (1 + 2 * x) * y0[c] + x * x * (3 - 2 * x) * y1[c] + h * x * u * (u * dy0[c] - x * dy1[c]));
+}
+
+// Integrates from t = 0 to tMax, backward if tMax < 0.
+// Each event is { value(state), direction, onCrossing(state, index) }: value() changes sign at the
+// event, direction limits it to upward (+1) or downward (-1) crossings along the integration.
+// onCrossing receives the state and its index in the trajectory, and returns true to stop.
+function integrate(rhs, initialState, tMax, events = [], { rtol = 1e-6, atol = 1e-9, maxStep = 0.05 } = {}) {
+  const sign = Math.sign(tMax);
+  const duration = Math.abs(tMax);
+  let elapsed = 0;
+  let step = Math.min(0.01, maxStep);
   let state = initialState;
-  let k0 = rhs(t, state);
+  let k0 = rhs(0, state);
   const trajectory = [state];
 
-  while (tMax - t > 1e-12) {
-    h = Math.min(h, maxStep, tMax - t);
+  while (duration - elapsed > 1e-12) {
+    step = Math.min(step, maxStep, duration - elapsed);
+    const h = sign * step;
     const k = [k0];
     let next = state;
     for (let i = 1; i < 7; i++) {
       next = [0, 1].map((c) => state[c] + h * DP_A[i].reduce((sum, a, j) => sum + a * k[j][c], 0));
-      k.push(rhs(t + DP_C[i] * h, next));
+      k.push(rhs(sign * elapsed + DP_C[i] * h, next));
     }
     const scaledErrors = [0, 1].map((c) => {
       const error = h * DP_E.reduce((sum, e, j) => sum + e * k[j][c], 0);
@@ -78,54 +140,235 @@ function integrate(rhs, initialState, tMax, { rtol = 1e-6, atol = 1e-9, maxStep 
     });
     const error = Math.hypot(...scaledErrors) / Math.SQRT2;
     if (error < 1) {
-      t += h;
+      const at = (x) => interpolate(state, next, k0, k[6], h, x);
+      const crossings = [];
+      for (const event of events) {
+        const before = event.value(state);
+        const after = event.value(next);
+        const crossed = (before < 0 && after >= 0 && event.direction !== -1)
+          || (before > 0 && after <= 0 && event.direction !== +1);
+        if (!crossed) continue;
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 40; i++) {
+          const middle = (lo + hi) / 2;
+          if (event.value(at(middle)) * before > 0) lo = middle; else hi = middle;
+        }
+        crossings.push({ event, x: hi });
+      }
+      crossings.sort((a, b) => a.x - b.x);
+      for (const { event, x } of crossings) {
+        const crossingState = at(x);
+        trajectory.push(crossingState);
+        if (event.onCrossing(crossingState, trajectory.length - 1)) return trajectory;
+      }
+      elapsed += step;
       state = next;
       k0 = k[6]; // the last stage is the first stage of the next step
       trajectory.push(state);
     }
-    h *= Math.min(10, Math.max(0.2, 0.9 * Math.max(error, 1e-10) ** -0.2));
+    step *= Math.min(10, Math.max(0.2, 0.9 * Math.max(error, 1e-10) ** -0.2));
   }
   return trajectory;
 }
 
-// ---------- Plot ----------
+// ---------- Phase portrait ----------
 
-const PLOT = { left: 50, right: 505, top: 15, bottom: 450 };
-const X_LIM = 1.05 * Math.PI;
-const Y_LIM = 2.2;
-const toX = (x) => PLOT.left + (x + X_LIM) / (2 * X_LIM) * (PLOT.right - PLOT.left);
-const toY = (y) => PLOT.bottom - (y + Y_LIM) / (2 * Y_LIM) * (PLOT.bottom - PLOT.top);
+const SADDLE_OFFSET = 1e-3;
+const SLIDING_OFFSET = 1e-5;
+const T_SEPARATRIX = 200;
+const T_CYCLE = 1000;
+const CYCLE_TOLERANCE = 1e-5;
+const MIN_CYCLE_SIZE = 1e-3;
 
-function drawAxes() {
+// Stable separatrix of a saddle at (±π, zeta), traced in reverse time.
+// exit: side on which it leaves the strip |β| < π (±1), or 0 if it never does.
+function separatrix(system, saddle, kappa) {
+  const inward = -Math.sign(saddle[0]);
+  const start = [saddle[0] + inward * SADDLE_OFFSET, saddle[1] - inward * SADDLE_OFFSET];
+  let exit = 0;
+  const events = [
+    {
+      value: ([b]) => Math.abs(b) - Math.PI,
+      direction: +1,
+      onCrossing: ([b]) => { exit = Math.sign(b); return true; },
+    },
+    { // In reverse time, solutions get stuck on the segment between A- and A+. Stop slightly
+      // before it: on the segment itself the step size would shrink to zero.
+      value: ([b]) => Math.abs(b) - SLIDING_OFFSET,
+      direction: -1,
+      onCrossing: ([, z]) => z >= zetaMinus(kappa) && z <= zetaPlus(kappa),
+    },
+  ];
+  const points = integrate(system, start, -T_SEPARATRIX, events);
+  return { points, exit };
+}
+
+// Follows a trajectory of the left comparison system until it settles on a limit cycle.
+function findCycle(system, initialState) {
+  let previous = null;
+  let cycleRange = null;
+  let size = 0;
+  const upwardCrossing = {
+    value: ([, z]) => z,
+    direction: +1,
+    onCrossing: ([b], index) => {
+      if (previous && Math.abs(b - previous.b) < CYCLE_TOLERANCE) {
+        cycleRange = [previous.index, index + 1];
+        size = Math.abs(b);
+      }
+      previous = { b, index };
+      return cycleRange !== null;
+    },
+  };
+  const points = integrate(system, initialState, T_CYCLE, [upwardCrossing]);
+  const cycle = cycleRange && size > MIN_CYCLE_SIZE ? points.slice(...cycleRange) : null;
+  return { points, cycle };
+}
+
+function computePortrait(pll, kappa) {
+  const C = coefficients(pll);
+  const left = comparisonSystem(C, kappa, LEFT);
+  const right = comparisonSystem(C, kappa, RIGHT);
+  const zPlus = zetaPlus(kappa);
+  const zMinus = zetaMinus(kappa);
+
+  const slipUpper = separatrix(right, [Math.PI, zPlus], kappa);
+  const slipLower = separatrix(right, [-Math.PI, zMinus], kappa);
+  const lockinUpper = separatrix(left, [Math.PI, zMinus], kappa);
+  const lockinLower = separatrix(left, [-Math.PI, zPlus], kappa);
+
+  // The lower separatrix either crosses the strip (Fig. 4a), turns back and bounds the lock-in
+  // domain on its own (Fig. 4b), or never leaves the strip, and then there is no estimate.
+  const wrapped = lockinLower.exit === -1;
+  const lost = lockinLower.exit === 0;
+
+  const samples = [];
+  let domain = null;
+  let cycle = null;
+  if (!lost) {
+    const upperEnd = (wrapped ? lockinLower : lockinUpper).points.at(-1)[1];
+    const first = findCycle(left, [-Math.PI + SADDLE_OFFSET, (upperEnd + zPlus) / 2]);
+    cycle = first.cycle;
+    samples.push(first.points);
+    domain = lockinLower.points;
+    if (!wrapped) {
+      domain = domain.concat(lockinUpper.points);
+      const lowerEnd = lockinLower.points.at(-1)[1];
+      samples.push(findCycle(left, [Math.PI - SADDLE_OFFSET, (lowerEnd + zMinus) / 2]).points);
+    }
+  }
+  return { zPlus, zMinus, slipUpper, slipLower, lockinUpper, lockinLower, wrapped, lost, domain, cycle, samples };
+}
+
+// ---------- Drawing ----------
+
+const PLOT = { left: 55, right: 630, top: 10, bottom: 505 };
+const X_LIM = 4;
+const MIN_Y_LIM = 2.4; // as in Fig. 4a-b, grows if the curves need more room
+
+function render(p) {
   const { left, right, top, bottom } = PLOT;
-  const xTicks = [[-Math.PI, "−π"], [-Math.PI / 2, "−π/2"], [0, "0"], [Math.PI / 2, "π/2"], [Math.PI, "π"]];
-  const yTicks = [[-2, "−2"], [-1, "−1"], [0, "0"], [1, "1"], [2, "2"]];
-  document.getElementById("axes").innerHTML = [
-    ...xTicks.map(([x, label]) =>
-      `<line class="grid" x1="${toX(x)}" x2="${toX(x)}" y1="${top}" y2="${bottom}"/>` +
-      `<text x="${toX(x)}" y="${bottom + 18}">${label}</text>`),
-    ...yTicks.map(([y, label]) =>
-      `<line class="grid" x1="${left}" x2="${right}" y1="${toY(y)}" y2="${toY(y)}"/>` +
-      `<text x="${left - 18}" y="${toY(y)}">${label}</text>`),
-    `<rect class="frame" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/>`,
-    `<text x="${(left + right) / 2}" y="${bottom + 40}">θ</text>`,
-    `<text x="10" y="${(top + bottom) / 2}">θ′</text>`,
-  ].join("");
-  const start = document.getElementById("start");
-  start.setAttribute("cx", toX(INITIAL_STATE[0]));
-  start.setAttribute("cy", toY(INITIAL_STATE[1]));
+  const peak = Math.max(...[p.slipUpper, p.slipLower].flatMap(({ points }) => points.map(([, z]) => Math.abs(z))));
+  const yLim = Math.max(MIN_Y_LIM, 1.02 * peak);
+  const toX = (b) => left + (b + X_LIM) / (2 * X_LIM) * (right - left);
+  const toY = (z) => bottom - (z + yLim) / (2 * yLim) * (bottom - top);
+  const period = toX(2 * Math.PI) - toX(0);
+
+  const path = (points) => "M" + points.map(([b, z]) => `${toX(b).toFixed(2)},${toY(z).toFixed(2)}`).join("L");
+  const line = (points, cls) => `<path class="${cls}" d="${path(points)}"/>`;
+  const area = (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`;
+  const dot = (b, z, cls) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="5"/>`;
+  const label = (x, y, text, cls = "") => `<text class="${cls}" x="${x}" y="${y}">${text}</text>`;
+  const symbol = (b, z, dx, dy, text, cls = "") => label(toX(b) + dx, toY(z) + dy, text, `symbol ${cls}`);
+  const tile = (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join("");
+
+  // Arrowhead at the first point satisfying the condition, pointing forward in time
+  const arrow = (points, cls, condition, reversed = false) => {
+    const i = points.findIndex((point, j) => j > 0 && condition(point, points[j - 1]));
+    if (i < 0) return "";
+    const [from, to] = reversed ? [points[i], points[i - 1]] : [points[i - 1], points[i]];
+    const angle = Math.atan2(toY(to[1]) - toY(from[1]), toX(to[0]) - toX(from[0])) * 180 / Math.PI;
+    return `<path class="${cls} arrow" d="M8,0L-7,5L-3,0L-7,-5Z" transform="translate(${toX(to[0])} ${toY(to[1])}) rotate(${angle})"/>`;
+  };
+  const passes = (value) => ([b], [previous]) => (b - value) * (previous - value) <= 0;
+
+  const FAR = 100;
+  const fills = area([...p.slipUpper.points, [-Math.PI, FAR], [Math.PI, FAR]], "slip-fill")
+    + area([...p.slipLower.points, [Math.PI, -FAR], [-Math.PI, -FAR]], "slip-fill")
+    + (p.domain ? area(p.domain, "lockin-fill") : "");
+
+  const lines = line(p.slipUpper.points, "slip-line")
+    + line(p.slipLower.points, "slip-line")
+    + line(p.lockinUpper.points, `lockin-line${p.wrapped || p.lost ? " dotted" : ""}`)
+    + line(p.lockinLower.points, "lockin-line")
+    + arrow(p.slipUpper.points, "slip-line", passes(2.7), true)
+    + arrow(p.slipUpper.points, "slip-line", passes(-2.5), true)
+    + arrow(p.slipLower.points, "slip-line", passes(-2.7), true)
+    + arrow(p.slipLower.points, "slip-line", passes(2.5), true)
+    + (p.wrapped || p.lost ? "" : arrow(p.lockinUpper.points, "lockin-line", passes(2.5), true)
+      + arrow(p.lockinUpper.points, "lockin-line", passes(-2.7), true))
+    + arrow(p.lockinLower.points, "lockin-line", passes(-2.5), true)
+    + (p.lost ? "" : arrow(p.lockinLower.points, "lockin-line", ([b], [previous]) =>
+      p.wrapped ? b < -2.7 && b < previous : b > 2.7, true));
+
+  let center = p.samples.map((points) => line(points, "sample-line")
+    + arrow(points, "sample-line", passes(-1.5)) + arrow(points, "sample-line", passes(1.5))).join("");
+  if (p.cycle) {
+    center += area(p.cycle, "cycle");
+    const width = toX(Math.max(...p.cycle.map(([b]) => b))) - toX(Math.min(...p.cycle.map(([b]) => b)));
+    if (width > 50) {
+      center += arrow(p.cycle, "cycle", ([, z], [, previous]) => z >= 0.1 && previous < 0.1)
+        + arrow(p.cycle, "cycle", ([, z], [, previous]) => z <= 0 && previous > 0)
+        + symbol(0, (p.zPlus + p.zMinus) / 2, -16, 0, "ℰ", "cycle-text");
+    }
+  }
+  center += dot(0, p.zPlus, "focus") + dot(0, p.zMinus, "focus");
+  const saddles = [-Math.PI, Math.PI].map((b) => dot(b, p.zPlus, "saddle") + dot(b, p.zMinus, "saddle")).join("");
+
+  const named = (letter, sign) => `${letter}<tspan dy="4">${sign}</tspan>`;
+  let labels = "";
+  if (toY(p.zMinus) - toY(p.zPlus) > 18) { // skip when the points nearly coincide
+    labels += symbol(0, p.zPlus, 18, -5, named("A", "+")) + symbol(0, p.zMinus, 18, 5, named("A", "−"));
+    for (const b of [-Math.PI, Math.PI]) {
+      labels += symbol(b, p.zPlus, 20, -5, named("B", "+")) + symbol(b, p.zMinus, -20, 5, named("B", "−"));
+    }
+  }
+  for (const b of [-3.6, 2.7]) labels += symbol(b, 1.45, 0, 0, "𝒮", "slip-text");
+  for (const b of [-2.7, 3.6]) labels += symbol(b, -1.45, 0, 0, "𝒮", "slip-text");
+  if (p.domain) labels += symbol(-2, 0.95, 0, 0, "𝒟", "lockin-text");
+  if (p.lost) {
+    labels += label(toX(0), toY(-1.4), "phase lock may be lost", "lockin-text");
+  }
+
+  const vertical = (b, cls) => `<line class="${cls}" x1="${toX(b)}" x2="${toX(b)}" y1="${top}" y2="${bottom}"/>`;
+  const horizontal = (z, cls) => `<line class="${cls}" x1="${left}" x2="${right}" y1="${toY(z)}" y2="${toY(z)}"/>`;
+  let grid = "";
+  for (let i = -6; i <= 6; i++) grid += vertical(i * Math.PI / 5, i % 5 ? "grid-minor" : "grid-major");
+  for (let i = -Math.floor(2 * yLim); i <= 2 * yLim; i++) grid += horizontal(i / 2, i % 4 ? "grid-minor" : "grid-major");
+
+  document.getElementById("plot").innerHTML = `
+    <clipPath id="clip"><rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/></clipPath>
+    <g clip-path="url(#clip)">
+      <rect class="background" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/>
+      ${tile(fills)}${grid}${tile(lines)}${center}${saddles}${labels}
+    </g>
+    <rect class="frame" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}"/>
+    ${[[-Math.PI, "−π"], [0, "0"], [Math.PI, "π"]].map(([b, text]) => label(toX(b), bottom + 18, text)).join("")}
+    ${[[-2, "−2"], [0, "0"], [2, "2"]].map(([z, text]) => label(left - 18, toY(z), text)).join("")}
+    ${label((left + right) / 2, bottom + 40, "β", "symbol")}${label(12, (top + bottom) / 2, "ζ", "symbol")}`;
 }
 
 function update() {
-  const damping = Number(document.getElementById("damping").value);
-  const trajectory = integrate(pendulum(damping), INITIAL_STATE, T_MAX);
-  document.getElementById("damping-value").textContent = damping.toFixed(2);
-  document.getElementById("trajectory").setAttribute(
-    "d", "M" + trajectory.map(([x, y]) => `${toX(x).toFixed(2)},${toY(y).toFixed(2)}`).join("L"));
+  const percent = Number(document.getElementById("unbalance").value);
+  document.getElementById("unbalance-value").textContent = `${percent.toFixed(1)}%`;
+  render(computePortrait(PLL, percent / 100));
 }
 
-drawAxes();
-document.getElementById("damping").addEventListener("input", update); // fires during dragging
+const { C1, C2 } = coefficients(PLL);
+document.getElementById("parameters").innerHTML =
+  `K<sub>p</sub> = ${PLL.kp}, K<sub>i</sub> = ${PLL.ki}, V = ${PLL.voltage}: C<sub>1</sub> = ${C1.toFixed(2)}, C<sub>2</sub> = ${C2.toFixed(2)}`;
+document.getElementById("unbalance").addEventListener("input", update); // fires during dragging
 update();
 </script>
 </body>
