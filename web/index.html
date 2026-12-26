@@ -28,14 +28,14 @@
   .lockin-line.arrow { fill: #2155cd; }
   .sample-line.arrow { fill: #a6bbeb; }
   .cycle.arrow { fill: #069a8e; }
-  .focus { fill: #000; }
   .saddle { fill: #fff; stroke: #000; stroke-width: 1.5; }
   text { font-size: 15px; fill: #222; text-anchor: middle; dominant-baseline: middle; }
   .symbol { font-family: "Times New Roman", serif; font-style: italic; font-size: 18px; }
-  .symbol tspan { font-size: 13px; font-style: normal; }
   .slip-text { fill: #b70404; }
-  .lockin-text { fill: #2155cd; }
-  .cycle-text { fill: #069a8e; }
+  .lockin-text, .cycle-text, .lost-text { paint-order: stroke; stroke-width: 4; stroke-linejoin: round; }
+  .lockin-text { fill: #2155cd; stroke: #d3ddf5; }
+  .lost-text { fill: #2155cd; stroke: #f1f1f1; }
+  .cycle-text { fill: #06766d; stroke: #b4e1dd; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -280,6 +280,7 @@ function computePortrait(pll, kappa) {
 const PLOT = { left: 55, right: 630, top: 10, bottom: 505 }; // in SVG units
 const X_LIM = 4;
 const MIN_Y_LIM = 2.4; // as in Fig. 4a-b, grows if the curves need more room
+const LINE_HEIGHT = 14; // in SVG units
 const FAR = 100; // ζ far outside of the plot, to close the slipping regions
 
 // Arrows are placed where a curve passes these values of β...
@@ -292,14 +293,10 @@ const SAMPLE_ARROW = 1.5;
 const CYCLE_ARROW_UP = 0.1;
 const CYCLE_ARROW_DOWN = 0;
 
-// Label positions [β, ζ], chosen by eye for the gains of Fig. 4a-b
-const SLIP_LABELS = [[-3.6, 1.45], [2.7, 1.45], [-2.7, -1.45], [3.6, -1.45]];
-const LOCKIN_LABEL = [-2, 0.95];
-const NO_ESTIMATE_LABEL = [0, -1.4];
-
-// In SVG units
-const MIN_LABELLED_CYCLE_WIDTH = 50;
-const MIN_LABELLED_POINT_DISTANCE = 18;
+// Smallest width of the limit cycle, in SVG units, that has room for arrows and for the label
+const MIN_WIDTH_FOR_ARROWS = 50;
+const MIN_WIDTH_FOR_LABEL = 70;
+const NO_ESTIMATE_LABEL = [0, -1.4]; // [β, ζ]
 
 // ---------- Drawing: SVG building blocks ----------
 
@@ -321,8 +318,9 @@ function createPen(yLim) {
     line: (points, cls) => `<path class="${cls}" d="${path(points)}"/>`,
     area: (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`,
     dot: ([b, z], cls) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="5"/>`,
-    // Math symbol, shifted from the point by (dx, dy) SVG units
-    symbol: ([b, z], content, cls = "", dx = 0, dy = 0) => text(toX(b) + dx, toY(z) + dy, content, `symbol ${cls}`),
+// Lines of text centered at the point
+    label: ([b, z], lines, cls) => lines.map((content, i) =>
+      text(toX(b), toY(z) + (i - (lines.length - 1) / 2) * LINE_HEIGHT, content, cls)).join(""),
     // Repeats the content on the neighboring periods of β
     tile: (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join(""),
     // Arrowhead at the first point where condition(point, previousPoint) holds. Set reversed for
@@ -336,6 +334,8 @@ function createPen(yLim) {
     },
   };
 }
+
+const range = (values) => [Math.min(...values), Math.max(...values)];
 
 // Condition for pen.arrow: the curve passes the given value of β
 const passes = (value) => ([b], [previous]) => (b - value) * (previous - value) <= 0;
@@ -380,36 +380,35 @@ function drawSamples(pen, { samples }) {
     + pen.arrow(points, "sample-line", passes(SAMPLE_ARROW))).join("");
 }
 
-function drawCycle(pen, { cycle, zPlus, zMinus }) {
+function drawCycle(pen, { cycle }) {
   if (!cycle) return "";
-  const svg = pen.area(cycle, "cycle");
-  const phases = cycle.map(([b]) => b);
-  if (pen.toX(Math.max(...phases)) - pen.toX(Math.min(...phases)) <= MIN_LABELLED_CYCLE_WIDTH) return svg;
-  return svg
-    + pen.arrow(cycle, "cycle", ([, z], [, previous]) => z >= CYCLE_ARROW_UP && previous < CYCLE_ARROW_UP)
-    + pen.arrow(cycle, "cycle", ([, z], [, previous]) => z <= CYCLE_ARROW_DOWN && previous > CYCLE_ARROW_DOWN)
-    + pen.symbol([0, (zPlus + zMinus) / 2], "ℰ", "cycle-text", -16);
-}
-
-function drawPoints(pen, { zPlus, zMinus }) {
-  return [[0, "focus"], [-Math.PI, "saddle"], [Math.PI, "saddle"]]
-    .map(([b, cls]) => pen.dot([b, zPlus], cls) + pen.dot([b, zMinus], cls)).join("");
-}
-
-function drawLabels(pen, { zPlus, zMinus, domain, lockinCase }) {
-  const named = (letter, sign) => `${letter}<tspan dy="4">${sign}</tspan>`;
-  let svg = "";
-  if (pen.toY(zMinus) - pen.toY(zPlus) > MIN_LABELLED_POINT_DISTANCE) {
-    svg += pen.symbol([0, zPlus], named("A", "+"), "", 18, -5) + pen.symbol([0, zMinus], named("A", "−"), "", 18, 5);
-    for (const b of [-Math.PI, Math.PI]) {
-      svg += pen.symbol([b, zPlus], named("B", "+"), "", 20, -5) + pen.symbol([b, zMinus], named("B", "−"), "", -20, 5);
-    }
+  let svg = pen.area(cycle, "cycle");
+  const [bMin, bMax] = range(cycle.map(([b]) => b));
+  const [zMin, zMax] = range(cycle.map(([, z]) => z));
+  const width = pen.toX(bMax) - pen.toX(bMin);
+  if (width > MIN_WIDTH_FOR_ARROWS) {
+    svg += pen.arrow(cycle, "cycle", ([, z], [, previous]) => z >= CYCLE_ARROW_UP && previous < CYCLE_ARROW_UP)
+      + pen.arrow(cycle, "cycle", ([, z], [, previous]) => z <= CYCLE_ARROW_DOWN && previous > CYCLE_ARROW_DOWN);
   }
-  svg += SLIP_LABELS.map((position) => pen.symbol(position, "𝒮", "slip-text")).join("");
-  if (domain) svg += pen.symbol(LOCKIN_LABEL, "𝒟", "lockin-text");
+  if (width > MIN_WIDTH_FOR_LABEL) {
+    svg += pen.label([(bMin + bMax) / 2, (zMin + zMax) / 2], ["steady", "oscillation"], "cycle-text");
+  }
+  return svg;
+}
+
+function drawSaddles(pen, { zPlus, zMinus }) {
+  return [-Math.PI, Math.PI].map((b) => pen.dot([b, zPlus], "saddle") + pen.dot([b, zMinus], "saddle")).join("");
+}
+
+function drawLabels(pen, { slipUpper, domain, cycle, lockinCase }) {
+  const top = (points) => range(points.map(([, z]) => z))[1];
+  let svg = pen.label([0, (top(slipUpper.points) + pen.yLim) / 2], ["guaranteed slipping"], "slip-text");
+  if (domain) {
+    const bottom = cycle ? top(cycle) : 0;
+    svg += pen.label([0, (bottom + top(domain)) / 2], ["guaranteed lock-in"], "lockin-text");
+  }
   if (lockinCase === NO_ESTIMATE) {
-    const [b, z] = NO_ESTIMATE_LABEL;
-    svg += pen.text(pen.toX(b), pen.toY(z), "phase lock may be lost", "lockin-text");
+    svg += pen.label(NO_ESTIMATE_LABEL, ["phase lock may be lost"], "lost-text");
   }
   return svg;
 }
@@ -448,7 +447,7 @@ function render(portrait) {
       ${pen.tile(drawSeparatrices(pen, portrait))}
       ${drawSamples(pen, portrait)}
       ${drawCycle(pen, portrait)}
-      ${drawPoints(pen, portrait)}
+      ${drawSaddles(pen, portrait)}
       ${drawLabels(pen, portrait)}
     </g>
     <rect class="frame" ${box}/>
