@@ -12,12 +12,12 @@ const integralGain = document.getElementById("ki"); // the slider sets its decim
 const unbalance = document.getElementById("unbalance");
 const startTime = document.getElementById("start-time"); // in ms
 
-// Similar to Fig. 4a-d in the paper. There, the integral gain in a and b is 182.
+// Similar to Fig. 4a-d in the paper, with rounded gains. There, kp is 0.483, ki is 182 in a, b and 12.1 in c, d.
 const PRESETS = {
-  a: { kp: 0.483, ki: 100, percent: 10 },
-  b: { kp: 0.483, ki: 100, percent: 15 },
-  c: { kp: 0.483, ki: 12.1, percent: 10 },
-  d: { kp: 0.483, ki: 12.1, percent: 15 },
+  a: { kp: 0.5, ki: 100, percent: 10 },
+  b: { kp: 0.5, ki: 100, percent: 15 },
+  c: { kp: 0.5, ki: 10, percent: 10 },
+  d: { kp: 0.5, ki: 10, percent: 15 },
 };
 
 let start = [-2, 0.2]; // starting point (β, ζ) of the trajectory
