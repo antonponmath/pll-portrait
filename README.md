@@ -1,1 +1,25 @@
-To run: `streamlit run app.py`.
+# SRF-PLL Portrait
+
+The *synchronous reference frame phase-locked loop* (SRF-PLL) under unbalanced voltage at 50 Hz experiences a steady oscillation at 100 Hz. This interactive simulation finds the oscillation and estimates its *lock-in domain* using the method of comparison systems [[1]](#1).
+
+## To run locally
+
+1. Start a web server in this folder:
+
+    ```bash
+    python3 -m http.server
+    ```
+
+2. Open <http://localhost:8000>.
+
+## To test
+
+(requires [uv](https://docs.astral.sh/uv/))
+
+```bash
+uv run playwright install chromium  # only once
+uv run pytest
+```
+
+---
+<a id="1">[1]</a> A. Ponomarev, V. Hagenmeyer, L. Gröll. *Nonlinear analysis of the synchronous reference frame phase-locked loop under unbalanced grid voltage*. Nonlinear Dynamics **112**: 9225–9243. 2024. [At publisher](https://doi.org/10.1007/s11071-024-09532-9). [At TechRxiv](https://doi.org/10.36227/techrxiv.24433444.v3).
