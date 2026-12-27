@@ -818,7 +818,18 @@ def test_message_appears_without_javascript(
     without_javascript.close()
 
 
+def test_explanation_can_be_opened(page: Page) -> None:
+    equations = page.locator("details math")
+    assert not equations.first.is_visible()
+    assert page.get_by_role("group", name="Parameters").is_visible()
+    page.locator("summary").click()
+    assert equations.first.is_visible()
+    page.locator("summary").click()
+    assert not equations.first.is_visible()
+
+
 def test_page_states_grid_of_model(page: Page, run_js: RunJS) -> None:
+    page.locator("summary").click()
     voltage, frequency = run_js("() => [GRID.voltage, GRID.frequency / (2 * Math.PI)]")
     text = page.locator(".intro").inner_text().replace("\N{NO-BREAK SPACE}", " ")
     assert f"{voltage} V peak" in text
@@ -843,11 +854,12 @@ def test_equations_use_latin_modern(page: Page) -> None:
 
 
 def test_notes_appear_in_popup(page: Page) -> None:
+    page.locator("summary").click()
     popup = page.locator("#popup")
     links = page.locator(".note-link")
     assert links.count() > 0
     for link in links.all():
-        note = page.locator(link.get_attribute("href"))  # at the bottom of the page
+        note = page.locator(link.get_attribute("href"))  # below the text
         link.click()
         assert popup.inner_text() == note.inner_text() != ""
         box = popup.bounding_box()

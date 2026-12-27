@@ -22,8 +22,10 @@
 
 <div class="intro">
 <p>
-    Grid-following inverters often use the <em>synchronous reference frame phase-locked loop</em> (SRF-PLL) to track the phase of the three-phase grid voltage. If the voltage is unbalanced, the tracking error oscillates at twice the grid frequency. Below we simulate the transient behavior of the SRF-PLL under unbalanced voltage and construct bounds on that behavior.
+    Grid-following inverters often use the <em>synchronous reference frame phase-locked loop</em> (SRF-PLL) to track the phase of the three-phase grid voltage. If the voltage is unbalanced, the tracking error oscillates at twice the grid frequency. In the plot below, we simulate the transient behavior of the SRF-PLL under unbalanced voltage and construct bounds on that behavior via the method of <a class="note-link" href="#reference-1">[1]</a>.
 </p>
+<details>
+<summary>How to read the plot</summary>
 <p>
     <strong>SRF-PLL equations.</strong>
     Let us use the following notation:
@@ -73,6 +75,15 @@
 <p>
     Changing the following parameters updates the plot. Parameter presets <em>a</em>, <em>b</em>, <em>c</em>, and <em>d</em> approximately correspond to the four cases in Fig.&nbsp;4 in <a class="note-link" href="#reference-1">[1]</a>. Preset <em>b′</em> has the parameters of <em>b</em>, but the initial point of the trajectory is such that \(\zeta\) oscillates near \(-2\). This corresponds to the PLL settling on a wrong solution: it tracks the frequency \(-\omega\) or, in other words, tracks the <em>negative</em> sequence of the voltage.
 </p>
+<div class="notes">
+<p id="phase-error-note">
+    1. The phase tracking error is measured relative to the average voltage vector. It consists of two parts. The “dynamical part” \(\beta\) is the phase error relative to the instantaneous voltage vector. The other (“passthrough”) part is a known periodic function that we ignore here.
+</p>
+<p id="note-kappa-not-too-large">
+    2. If \(\kappa\) is small enough, the nominal behavior of the PLL is mostly preserved: the perfect zero-error equilibrium deforms into a unique small stable oscillation to which the PLL converges from almost any initial state. Once \(\kappa\) becomes large, the forcing dominates and may produce multiple large oscillations that may be stable or unstable.
+</p>
+</div>
+</details>
 </div>
 
 
@@ -139,12 +150,6 @@
 </div>
 
 <footer>
-<p id="phase-error-note">
-    1. The phase tracking error is measured relative to the average voltage vector. It consists of two parts. The “dynamical part” \(\beta\) is the phase error relative to the instantaneous voltage vector. The other (“passthrough”) part is a known periodic function that we ignore here.
-</p>
-<p id="note-kappa-not-too-large">
-    2. If \(\kappa\) is small enough, the nominal behavior of the PLL is mostly preserved: the perfect zero-error equilibrium deforms into a unique small stable oscillation to which the PLL converges from almost any initial state. Once \(\kappa\) becomes large, the forcing dominates and may produce multiple large oscillations that may be stable or unstable.
-</p>
 <p id="reference-1">
     [1] A.&nbsp;Ponomarev, V.&nbsp;Hagenmeyer, L.&nbsp;Gröll. <em>Nonlinear analysis of the synchronous reference frame phase-locked loop under unbalanced grid voltage</em>. Nonlinear Dynamics <strong>112</strong>: 9225–9243. 2024. <a href="https://doi.org/10.1007/s11071-024-09532-9">At publisher</a>. <a href="https://doi.org/10.36227/techrxiv.24433444.v3">At TechRxiv</a>.
 </p>

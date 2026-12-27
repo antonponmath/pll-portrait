@@ -1,4 +1,4 @@
-// Shows the notes from the bottom of the page in a popup next to the links
+// Shows the notes from below the text in a popup next to the links
 
 const GAP = 6; // between the link and the popup, in px
 
