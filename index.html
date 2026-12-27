@@ -18,9 +18,13 @@
   <g id="portrait"></g>
   <g id="start" class="start">
     <g id="hint" class="hint">
-      <line x1="16" y1="62" x2="6" y2="22"></line>
+      <filter id="shadow" x="-20%" y="-50%" width="140%" height="220%">
+        <feDropShadow dx="1.5" dy="2.5" stdDeviation="2.5" flood-opacity="0.35"></feDropShadow>
+      </filter>
+      <rect x="-57" y="60" width="154" height="28" rx="4" filter="url(#shadow)"></rect>
+      <line x1="15.5" y1="60" x2="6" y2="22"></line>
       <path d="M3.5,12L10,21.5L2.2,23.5Z"></path>
-      <text x="20" y="74">drag the initial point</text>
+      <text x="20" y="75">drag the initial point</text>
     </g>
     <g id="outcome" class="outcome"></g>
     <circle class="grab-area" r="20"></circle>
