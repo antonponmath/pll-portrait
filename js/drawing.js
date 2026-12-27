@@ -8,6 +8,10 @@ const PLOT = { left: 55, right: 630, top: 10, bottom: 505 }; // in SVG units
 const X_LIM = 4;
 const HEADROOM = 1.15; // for the label above the curves
 
+const SHOW_OSCILLATION = false; // draws the steady oscillation as a thick line
+
+const ARROWHEAD = "M8,0L-7,5L-3,0L-7,-5Z"; // points to the right, turns around (0, 0)
+
 // Arrows are placed where a separatrix passes β = ±SEPARATRIX_ARROW...
 const SEPARATRIX_ARROW = 2.6;
 // ...or, on the trajectory, at this length from the starting point, in SVG units
@@ -72,7 +76,7 @@ function createPen(yLim) {
     // Arrowhead at the given point, in the direction from one point to another
     arrow: ([b, z], from, to, cls) => {
       const angle = Math.atan2(toY(to[1]) - toY(from[1]), toX(to[0]) - toX(from[0])) * 180 / Math.PI;
-      return `<path class="${cls} arrow" d="M8,0L-7,5L-3,0L-7,-5Z" transform="translate(${toX(b)} ${toY(z)}) rotate(${angle})"/>`;
+      return `<path class="${cls} arrow" d="${ARROWHEAD}" transform="translate(${toX(b)} ${toY(z)}) rotate(${angle})"/>`;
     },
   };
 }
@@ -203,7 +207,7 @@ function drawLabels(pen, { slipUpper, domain }) {
   let svg = "";
   const slipBottom = topOf(slipUpper.points);
   if (slipBottom - PLOT.top > MIN_LABEL_SPACE) {
-    svg += pen.text(pen.toX(0), (PLOT.top + slipBottom) / 2, "guaranteed slipping", "slip-text");
+    svg += pen.text(pen.toX(0), (PLOT.top + slipBottom) / 2, "guaranteed slippage", "slip-text");
   }
   if (domain) {
     const top = topOf(domain);
@@ -261,7 +265,7 @@ export function render(portrait, oscillation, trajectory, yLim = verticalLimit(p
       ${pen.tile("separatrices", drawSeparatrices(pen, portrait))}
       ${drawLabels(pen, portrait)}
       ${pen.tile("trajectory", drawTrajectory(pen, trajectory))}
-      ${pen.tile("oscillation", pen.line(oscillation, "oscillation"))}
+      ${SHOW_OSCILLATION ? pen.tile("oscillation", pen.line(oscillation, "oscillation")) : ""}
       ${drawSaddles(pen, portrait)}
     </g>
     <rect class="frame" ${box}/>

@@ -41,16 +41,23 @@
 </fieldset>
 
 <svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta">
+  <defs>
+    <filter id="shadow" x="-20%" y="-50%" width="140%" height="220%">
+      <feDropShadow dx="1.5" dy="2.5" stdDeviation="2.5" flood-opacity="0.35"></feDropShadow>
+    </filter>
+    <marker id="arrowhead" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="8" refX="9" refY="4" orient="auto">
+      <path d="M0,0L11,4L0,8Z"></path>
+    </marker>
+  </defs>
   <g id="portrait"></g>
   <g id="start" class="start">
     <g id="hint" class="hint">
-      <filter id="shadow" x="-20%" y="-50%" width="140%" height="220%">
-        <feDropShadow dx="1.5" dy="2.5" stdDeviation="2.5" flood-opacity="0.35"></feDropShadow>
-      </filter>
-      <rect x="-57" y="60" width="154" height="28" rx="4" filter="url(#shadow)"></rect>
-      <line x1="15.5" y1="60" x2="6" y2="22"></line>
-      <path d="M3.5,12L10,21.5L2.2,23.5Z"></path>
-      <text x="20" y="75">drag the initial point</text>
+      <!-- From the center of the box towards the initial point, which is at (0, 0) -->
+      <line x1="-32" y1="-64" x2="-6.5" y2="-13" marker-end="url(#arrowhead)"></line>
+      <g transform="translate(-32 -64)">
+        <rect x="-77" y="-14" width="154" height="28" rx="4" filter="url(#shadow)"></rect>
+        <text y="1">drag the initial point</text>
+      </g>
     </g>
     <g id="outcome" class="outcome"></g>
     <circle class="grab-area" r="20"></circle>

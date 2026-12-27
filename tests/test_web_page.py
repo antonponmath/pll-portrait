@@ -605,7 +605,7 @@ def test_slipping_trajectory_is_split_into_periods(run_js: RunJS) -> None:
 def test_curves_repeat_on_neighboring_periods(page: Page) -> None:
     """The copies are 2 pi to the left and right of the originals."""
     boxes = page.evaluate(
-        """() => ["regions", "separatrices", "trajectory", "oscillation"].map((id) =>
+        """() => ["regions", "separatrices", "trajectory"].map((id) =>
             [`[id="${id}"]`, `use[href="#${id}"]`].flatMap((selector) =>
                 [...document.querySelectorAll(selector)].map((shape) => shape.getBoundingClientRect().x)))"""
     )
