@@ -16,16 +16,21 @@ const playButton = document.getElementById("play");
 const MAX_START_TIME = Number(startTimeSlider.max); // in ms, one forcing period: later the trajectories repeat
 const PLAY_SPEED = 4; // ms of the initial time per second
 
+const DEFAULT_START = [-2, 0.2]; // initial point (β, ζ) of the trajectory
+
 // Similar to Fig. 4a-d in the paper, with rounded gains. There, kp is 0.483, ki is 182 in a, b and 12.1 in c, d.
 const PRESETS = {
   a: { kp: 0.5, ki: 100, percent: 10 },
   b: { kp: 0.5, ki: 100, percent: 15 },
+  // Starts on a periodic solution where the PLL slips every forcing period and never locks in. Its angle rotates
+  // backward with the negative sequence of the voltage.
+  "b'": { kp: 0.5, ki: 100, percent: 15, initialPoint: [0.3144 * Math.PI, -2.0906] },
   c: { kp: 0.5, ki: 10, percent: 10 },
   d: { kp: 0.5, ki: 10, percent: 15 },
 };
 
-let start = [-2, 0.2]; // initial point (β, ζ) of the trajectory
-let startWasMoved = false;
+let start = DEFAULT_START;
+let startWasMoved = false; // by the user
 let startTime = 0; // of the trajectory, in ms
 let animation = null; // request of the next frame while playing
 let pll; // gains and grid
@@ -65,10 +70,14 @@ function showParameters() {
   show("bandwidth", `${bandwidth.toFixed(0)} Hz`);
 }
 
-function applyPreset({ kp, ki, percent }) {
+function applyPreset({ kp, ki, percent, initialPoint = DEFAULT_START }) {
+  pause();
   proportionalGain.value = kp;
   integralGain.value = Math.log10(ki);
   unbalance.value = percent;
+  startTimeSlider.value = 0;
+  startTime = 0;
+  start = initialPoint;
   updateParameters();
 }
 

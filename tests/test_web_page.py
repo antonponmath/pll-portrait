@@ -758,7 +758,7 @@ def test_play_cycles_initial_time(page: Page) -> None:
     page.wait_for_function("Number(document.getElementById('start-time').value) < 5")  # wraps
     page.wait_for_function("Number(document.getElementById('start-time').value) > 0.3")
     assert trajectory() != before
-    page.locator(".presets button").first.click()  # does not stop it
+    page.locator("#kp").fill("0.4")  # does not stop it
     page.get_by_role("button", name="Pause").click()
     paused = shown_time()
     assert paused == pytest.approx(float(slider.input_value()), abs=0.11)
@@ -824,7 +824,7 @@ def test_sliders_update_page(page: Page) -> None:
     ]
     group = page.get_by_role("group", name="Parameters")
     assert group.get_by_role("slider").count() == 3
-    assert group.get_by_role("button").count() == 4  # presets
+    assert group.get_by_role("button").count() == 5  # presets
     assert page.locator("p").inner_text() == "Peak nominal voltage 325 V"
     assert page.locator(".initial-time label").inner_text() == "Initial time: 0.0 ms"
     assert shown("damping") == "0.86 (oscillatory type)"
@@ -1042,6 +1042,60 @@ def test_presets_replicate_paper(
     assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
 
 
+def test_presets_reset_start(page: Page) -> None:
+    def click(preset: str) -> None:
+        page.locator(f".presets button[value=\"{preset}\"]").click()
+
+    def start_position() -> list[float]:
+        return page.evaluate(
+            """() => {
+                const { e, f } = document.getElementById("start").transform.baseVal.consolidate().matrix;
+                return [e, f];
+            }"""
+        )
+
+    click("a")
+    default = start_position()
+    page.locator("#start-time").fill("5")
+    page.locator("#play").click()
+    click("b'")
+    assert page.locator("#play").get_attribute("aria-label") == "Play"  # paused
+    assert page.locator("#start-time").input_value() == "0"
+    assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+    assert page.locator("#kp-value").inner_text() == "0.5"
+    assert page.locator("#ki-value").inner_text() == "100"
+    assert page.locator("#unbalance-value").inner_text() == "15.0%"
+    assert start_position() != pytest.approx(default, abs=10)
+    # The outcome replaces the hint only after the user has dragged the point
+    assert page.locator("#hint").is_visible()
+    assert page.locator("#outcome").text_content() == ""
+    for preset in "abcd":
+        click("b'")
+        page.locator("#start-time").fill("5")
+        click(preset)
+        assert page.locator("#start-time").input_value() == "0"
+        assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+        assert start_position()[0] == pytest.approx(default[0])
+    click("a")
+    assert start_position() == pytest.approx(default)
+
+
+def test_pll_can_follow_negative_sequence(run_js: RunJS) -> None:
+    """Preset b' starts on a periodic solution where the PLL slips once every forcing period."""
+    states = np.array(
+        run_js(
+            """() => {
+                const system = forcedSystem(coefficients({ ...GRID, kp: 0.5, ki: 100 }), 0.15);
+                const states = [[0.3144 * Math.PI, -2.0906]];
+                for (let i = 0; i < 400; i++) states.push(integrate(system, states.at(-1), FORCING_PERIOD).at(-1));
+                return states;
+            }"""
+        )
+    )
+    np.testing.assert_allclose(np.diff(states[:, 0]), -2 * pi, atol=1e-3)
+    np.testing.assert_allclose(states[:, 1], -2.0906, atol=1e-3)
+
+
 def test_preset_hints_appear_at_once(page: Page) -> None:
     def hints() -> list[str]:
         buttons = page.locator(".presets button")
@@ -1049,13 +1103,13 @@ def test_preset_hints_appear_at_once(page: Page) -> None:
             "(buttons) => buttons.map((button) => getComputedStyle(button, '::after').content)"
         )
 
-    assert hints() == ["none"] * 4
-    page.locator(".presets button").nth(2).hover()
+    assert hints() == ["none"] * 5
+    page.locator(".presets button").nth(3).hover()
     shown = hints()
-    assert shown[2] == '"Overdamped type, two separatrices bound the lock-in domain"'
-    assert shown[:2] + shown[3:] == ["none"] * 3
+    assert shown[3] == '"Overdamped type, two separatrices bound the lock-in domain"'
+    assert shown[:3] + shown[4:] == ["none"] * 4
     page.mouse.move(0, 0)
-    assert hints() == ["none"] * 4
+    assert hints() == ["none"] * 5
 
 
 def test_table_lines_are_evenly_spaced(page: Page) -> None:
