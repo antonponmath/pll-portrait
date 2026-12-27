@@ -440,10 +440,9 @@ def test_coinciding_separatrices_are_drawn_once(page: Page) -> None:
         return page.locator(f"#portrait .{cls}").count()
 
     page.locator("#unbalance").fill("0")
-    assert count("balanced-line") > 0
-    assert count("slip-line") == count("lockin-line") == 0
+    assert count("slip-line") == 0
+    assert count("lockin-line") > 0
     page.locator("#unbalance").fill("0.1")
-    assert count("balanced-line") == 0
     assert count("slip-line") > 0
     assert count("lockin-line") > 0
 
@@ -458,7 +457,7 @@ def test_separatrix_arrows_converge(page: Page) -> None:
         rows = [re.findall(r"-?[\d.]+(?:e-?\d+)?", transform) for transform in transforms]
         return np.array(sorted([float(number) for number in row] for row in rows))
 
-    balanced = arrows("balanced-line", "0")
+    balanced = arrows("lockin-line", "0")
     assert len(balanced) >= 4
     for cls in ["slip-line", "lockin-line"]:
         np.testing.assert_allclose(arrows(cls, "0.1"), balanced, atol=2)

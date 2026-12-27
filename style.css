@@ -13,14 +13,12 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
 .slip-line { fill: none; stroke: #b70404; stroke-width: 2; }
 .lockin-fill { fill: #d3ddf5; }
 .lockin-line { fill: none; stroke: #2155cd; stroke-width: 2; }
-.balanced-line { fill: none; stroke: #000; stroke-width: 2; }
 .dotted { stroke-dasharray: 2 4; }
 .trajectory { fill: none; stroke: #000; stroke-width: 1.2; }
 .oscillation { fill: none; stroke: #000; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .arrow { stroke: none; }
 .slip-line.arrow { fill: #b70404; }
 .lockin-line.arrow { fill: #2155cd; }
-.balanced-line.arrow { fill: #000; }
 .trajectory.arrow { fill: #000; }
 .start { cursor: grab; touch-action: none; }
 .start circle { fill: #000; stroke: #fff; stroke-width: 2; }

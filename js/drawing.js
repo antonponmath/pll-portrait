@@ -45,7 +45,7 @@ function createPen(yLim) {
     text,
     line: (points, cls) => `<path class="${cls}" d="${path(points)}"/>`,
     area: (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`,
-    dot: ([b, z], cls) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="5"/>`,
+    dot: ([b, z], cls, radius) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="${radius}"/>`,
     label: ([b, z], content, cls) => text(toX(b), toY(z), content, cls),
     // Repeats the content on the neighboring periods of β
     tile: (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join(""),
@@ -84,9 +84,7 @@ function drawRegions(pen, { slipRegions, domain }) {
 function drawSeparatrices(pen, portrait) {
   // Without unbalance, the separatrices of both kinds coincide
   const balanced = portrait.zPlus === portrait.zMinus;
-  return balanced
-    ? drawLockinSeparatrices(pen, portrait, "balanced-line")
-    : drawSlipSeparatrices(pen, portrait) + drawLockinSeparatrices(pen, portrait, "lockin-line");
+  return (balanced ? "" : drawSlipSeparatrices(pen, portrait)) + drawLockinSeparatrices(pen, portrait);
 }
 
 // Arrow where the separatrix passes the given value of β while going in the given direction:
@@ -110,7 +108,8 @@ function drawSlipSeparatrices(pen, { slipUpper, slipLower }) {
     + separatrixArrow(pen, slipLower, SEPARATRIX_ARROW, +1, cls);
 }
 
-function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }, cls) {
+function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }) {
+  const cls = "lockin-line";
   const upperIsBound = lockinCase === TWO_SEPARATRICES;
   let svg = pen.line(lockinUpper.points, upperIsBound ? cls : `${cls} dotted`)
     + pen.line(lockinLower.points, cls);
@@ -129,7 +128,8 @@ function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }, c
 
 function drawTrajectory(pen, trajectory) {
   return splitIntoPeriods(trajectory).map((piece) => pen.line(piece, "trajectory")).join("")
-    + trajectoryArrow(pen, trajectory);
+    + trajectoryArrow(pen, trajectory)
+    + pen.dot(trajectory[0], "start-copy", 3.5); // visible on the neighboring periods
 }
 
 function trajectoryArrow(pen, trajectory) {
@@ -158,7 +158,7 @@ function drawOscillation(pen, oscillation) {
 }
 
 function drawSaddles(pen, { zPlus, zMinus }) {
-  return [-Math.PI, Math.PI].map((b) => pen.dot([b, zPlus], "saddle") + pen.dot([b, zMinus], "saddle")).join("");
+  return [-Math.PI, Math.PI].map((b) => pen.dot([b, zPlus], "saddle", 5) + pen.dot([b, zMinus], "saddle", 5)).join("");
 }
 
 function drawLabels(pen, { slipUpper, domain, lockinCase }) {
