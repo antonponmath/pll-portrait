@@ -450,16 +450,14 @@ def test_coinciding_separatrices_are_drawn_once(page: Page) -> None:
 @pytest.mark.parametrize("kappa", [0.193, 0.2, 0.22, 0.24])
 def test_spiraling_separatrix_is_cut(run_js: RunJS, kappa: float) -> None:
     """It ends on the vertical axis below the origin, inside its own first turn."""
-    points, drawn, rest = run_js(
+    points, drawn = run_js(
         """(kappa) => {
             const { points } = computePortrait(PLL, kappa).lockinLower;
-            const { drawn, rest } = cutAtPassage(points, 3);
-            return [points, drawn, rest];
+            return [points, cutAtPassage(points, 3)];
         }""",
         kappa,
     )
-    assert drawn[-1] == rest[0]
-    assert drawn[:-1] + rest[1:] == points
+    assert drawn[:-1] == points[: len(drawn) - 1]
     first_passage = next(z for b, z in drawn if b > 0)
     assert drawn[-1][0] == 0
     assert first_passage < drawn[-1][1] < 0

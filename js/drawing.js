@@ -17,7 +17,6 @@ const TRAJECTORY_ARROW = 80;
 // (itself or the other one) and passes β = 0 there, which is this passage counted from its start.
 const LAST_PASSAGE_UPPER = 2;
 const LAST_PASSAGE_LOWER = 3;
-const CONTINUATION = 18; // length of the three dots after that, in SVG units
 
 const LOCKIN_LABEL_DISTANCE = 32; // from the top of the lock-in domain, in SVG units
 
@@ -113,40 +112,20 @@ function drawSlipSeparatrices(pen, { slipUpper, slipLower }) {
     + separatrixArrow(pen, slipLower, SEPARATRIX_ARROW, +1, cls);
 }
 
-function drawLockinSeparatrix(pen, points, lastPassage, cls) {
-  const { drawn, rest } = cutAtPassage(points, lastPassage);
-  return pen.line(drawn, cls) + (rest.length ? pen.line(firstPart(pen, rest, CONTINUATION), `${cls} continuation`) : "");
-}
-
-// Cuts the curve where it passes β = 0 for the given time
+// Ends the curve where it passes β = 0 for the given time, if it does
 export function cutAtPassage(points, passage) {
   let passages = 0;
   const i = points.findIndex(([b], j) => j > 0 && b * points[j - 1][0] < 0 && ++passages === passage);
-  if (i < 0) return { drawn: points, rest: [] };
+  if (i < 0) return points;
   const [[b1, z1], [b2, z2]] = [points[i - 1], points[i]];
-  const end = [0, z1 - b1 * (z2 - z1) / (b2 - b1)];
-  return { drawn: [...points.slice(0, i), end], rest: [end, ...points.slice(i)] };
-}
-
-// Beginning of the curve with the given length in SVG units
-function firstPart(pen, points, length) {
-  const part = [points[0]];
-  let left = length;
-  for (let i = 1; i < points.length && left > 0; i++) {
-    const [[b1, z1], [b2, z2]] = [points[i - 1], points[i]];
-    const step = Math.hypot(pen.toX(b2) - pen.toX(b1), pen.toY(z2) - pen.toY(z1));
-    const share = Math.min(1, left / step);
-    part.push([b1 + share * (b2 - b1), z1 + share * (z2 - z1)]);
-    left -= step;
-  }
-  return part;
+  return [...points.slice(0, i), [0, z1 - b1 * (z2 - z1) / (b2 - b1)]];
 }
 
 function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }) {
   const cls = "lockin-line";
   const upperIsBound = lockinCase === TWO_SEPARATRICES;
-  let svg = drawLockinSeparatrix(pen, lockinUpper.points, LAST_PASSAGE_UPPER, upperIsBound ? cls : `${cls} dotted`)
-    + drawLockinSeparatrix(pen, lockinLower.points, LAST_PASSAGE_LOWER, cls);
+  let svg = pen.line(cutAtPassage(lockinUpper.points, LAST_PASSAGE_UPPER), upperIsBound ? cls : `${cls} dotted`)
+    + pen.line(cutAtPassage(lockinLower.points, LAST_PASSAGE_LOWER), cls);
   if (upperIsBound) {
     svg += separatrixArrow(pen, lockinUpper, SEPARATRIX_ARROW, -1, cls)
       + separatrixArrow(pen, lockinUpper, -SEPARATRIX_ARROW, -1, cls);
