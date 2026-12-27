@@ -1,14 +1,14 @@
 // ---------- Parameters ----------
 
-// Tuning of Fig. 4a-b in the paper. The page starts with a slower, more common one.
-export const PLL = {
-  kp: 0.483, // PI controller, proportional gain
-  ki: 182, // PI controller, integral gain
+export const GRID = {
   voltage: 325, // nominal voltage amplitude V, the peak of 230 V RMS
-  frequency: 2 * Math.PI * 50, // grid frequency in rad/s
+  frequency: 2 * Math.PI * 50, // in rad/s
 };
 
-// Equation (5) in the paper. The values above give C1 ≈ 0.5, C2 ≈ 0.6 as in Fig. 4a-b.
+// Time is normalized: the grid period is 2π, and the unbalance forces the PLL twice per grid period
+export const FORCING_PERIOD = Math.PI;
+
+// Equation (5) in the paper. pll: gains kp and ki of the PI controller, voltage and frequency of the grid
 export function coefficients({ kp, ki, voltage, frequency }) {
   return { C1: kp * voltage / frequency, C2: ki * voltage / frequency ** 2 };
 }
@@ -16,9 +16,9 @@ export function coefficients({ kp, ki, voltage, frequency }) {
 // ---------- Characteristics of the tuning ----------
 
 // Types of the PLL, Definition 1 in the paper
-export const OSCILLATORY = "oscillatory";
-export const OVERDAMPED = "overdamped";
-export const TIME_VARYING = "time-varying"; // alternates between the two during a forcing period
+const OSCILLATORY = "oscillatory";
+const OVERDAMPED = "overdamped";
+const TIME_VARYING = "time-varying"; // alternates between the two during a forcing period
 
 // Damping factor, natural frequency and bandwidth (both in Hz) describe the linearized PLL under balanced voltage. Its
 // closed loop from the grid phase to the PLL phase is (C1 s + C2) / (s² + C1 s + C2).
@@ -38,7 +38,6 @@ export function characteristics(pll, kappa) {
 
 // ---------- Model: PLL under unbalanced voltage (2), (4) ----------
 
-// Time is normalized: the grid period is 2π, the forcing period is π
 export function forcedSystem({ C1, C2 }, kappa) {
   return (t, [b, z]) => {
     const muSquared = 1 + 2 * kappa * Math.cos(2 * t) + kappa ** 2;

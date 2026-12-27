@@ -1,12 +1,13 @@
 // Curves and regions of the phase portrait
 
 import { integrate } from "./integrator.js";
-import { LEFT, RIGHT, coefficients, comparisonSystem, forcedSystem, zetaMinus, zetaPlus } from "./model.js";
+import {
+  FORCING_PERIOD, LEFT, RIGHT, coefficients, comparisonSystem, forcedSystem, zetaMinus, zetaPlus,
+} from "./model.js";
 
 const SADDLE_OFFSET = 1e-3;
 const SLIDING_OFFSET = 1e-5;
 const MAX_SEPARATRIX_LENGTH = 100; // in the (β, ζ) plane, never reached in practice
-const FORCING_PERIOD = Math.PI;
 const MAX_TRAJECTORY_PERIODS = 300;
 const TRAJECTORY_SEGMENT = 0.1; // approximate length of the drawn segments
 const MAX_TRAJECTORY_STEP = 0.15; // at least 20 points per forcing period

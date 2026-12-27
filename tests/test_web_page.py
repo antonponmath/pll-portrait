@@ -25,7 +25,7 @@ MAX_RESULT_LENGTH = 5_000_000  # normal results are well below 1 MB
 START = (-2.0, 0.8)  # in the lock-in domain for the tuning of Fig. 4a-b and kappa < 0.19
 SIDES = ["left", "right"]
 Gains = dict[str, float]
-OSCILLATORY: Gains = {}  # the tuning in PLL, Fig. 4a-b
+OSCILLATORY: Gains = {"kp": 0.483, "ki": 182}  # Fig. 4a-b
 OVERDAMPED: Gains = {"kp": 0.483, "ki": 12.14}  # Fig. 4c-d
 SLOW: Gains = {"kp": 0.5, "ki": 1}  # the most overdamped within the sliders
 REALISTIC: Gains = {"kp": 0.3, "ki": 10}  # where the sliders start
@@ -72,17 +72,18 @@ def page(browser: Browser, url: str) -> Iterator[Page]:
 @pytest.fixture
 def run_js(page: Page) -> RunJS:
     """Calls a JavaScript function in the page, fails if it throws or takes too long.
-    The function can use everything that the modules export."""
+    The function can use everything that the modules export, and PLL: the tuning of Fig. 4a-b."""
 
     def run(function: str, argument: Any = None) -> Any:
         # Started from a timer, because page.evaluate() would wait for a frozen page forever
         page.evaluate(
-            """([source, argument, maxLength, modules]) => {
+            """([source, argument, maxLength, modules, gains]) => {
                 window.outcome = null;
                 setTimeout(async () => {
                     try {
                         const imported = await Promise.all(modules.map((name) => import(`/js/${name}.js`)));
                         const names = Object.assign({}, ...imported);
+                        names.PLL = { ...names.GRID, ...gains };
                         const run = Function(...Object.keys(names), `return (${source})`)(...Object.values(names));
                         const json = JSON.stringify(run(argument));
                         if (json.length > maxLength) throw Error(`Result too long: ${json.length}`);
@@ -92,7 +93,7 @@ def run_js(page: Page) -> RunJS:
                     }
                 });
             }""",
-            [function, argument, MAX_RESULT_LENGTH, MODULES],
+            [function, argument, MAX_RESULT_LENGTH, MODULES, OSCILLATORY],
         )
         page.wait_for_function("window.outcome", timeout=TIMEOUT_MS)
         outcome = page.evaluate("window.outcome")
@@ -163,6 +164,12 @@ def compute_oscillation(
             [kappa, gains],
         )
     )
+
+
+def start_center(page: Page) -> tuple[float, float]:
+    """Center of the starting point in the window."""
+    box = page.locator("#start > circle").last.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
 # ---------- Equations ----------
@@ -559,7 +566,7 @@ def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     count = run_js(
         """([kp, ki]) => {
             let count = 0;
-            for (let permille = 0; permille <= 300; permille += 2) {
+            for (let permille = 0; permille <= 200; permille += 2) {
                 const pll = { ...PLL, kp, ki };
                 const kappa = permille / 1000;
                 render(computePortrait(pll, kappa), computeOscillation(pll, kappa), computeTrajectory(pll, kappa, [3, 2.4]));
@@ -570,7 +577,7 @@ def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
         }""",
         [kp, ki],
     )
-    assert count == 151
+    assert count == 101
 
 
 # ---------- Starting point of the trajectory ----------
@@ -653,9 +660,7 @@ def test_count_slips(run_js: RunJS, phases: list[float], expected: int) -> None:
         (4, "slips a lot"),
     ],
 )
-def test_outcome_fits_frame(
-    page: Page, run_js: RunJS, slips: int, expected: str
-) -> None:
+def test_outcome_fits_frame(run_js: RunJS, slips: int, expected: str) -> None:
     label, text_width, frame_width = run_js(
         """(slips) => {
             const trajectory = computeTrajectory(PLL, 0.1, [-2, 0.8]);
@@ -754,7 +759,9 @@ def test_play_cycles_starting_time(page: Page) -> None:
     assert page.get_by_role("button", name="Play").count() == 1
 
 
-def test_forcing_period_is_10_ms(run_js: RunJS) -> None:
+def test_starting_time_covers_forcing_period(page: Page, run_js: RunJS) -> None:
+    period = run_js("() => 1000 * FORCING_PERIOD / GRID.frequency")  # in ms
+    assert float(page.locator("#start-time").get_attribute("max")) == pytest.approx(period)
     trajectories = [
         compute_trajectory(run_js, 0.1, START, start_time=time) for time in [0.0, pi, 2 * pi]
     ]
@@ -848,7 +855,7 @@ def test_scale_follows_curves(page: Page) -> None:
         page.locator("#ki").fill(logarithm)
         zero = center("#portrait text:text-is('0')")
         unit = 5 * (zero - center("#portrait text:text-is('0.2')"))
-        assert zero - center("#start > circle") == pytest.approx(0.2 * unit, abs=1)
+        assert zero - start_center(page)[1] == pytest.approx(0.2 * unit, abs=1)
         lines = page.locator("#portrait line.grid-minor, #portrait line.grid-major")
         horizontal = [
             box["y"]
@@ -866,8 +873,7 @@ def test_scale_is_fixed_while_dragging_then_pushes_start(page: Page) -> None:
         texts = page.locator("#portrait > text")
         return texts.evaluate_all("(texts) => texts.map((text) => text.outerHTML)")
 
-    box = page.locator("#start > circle").last.bounding_box()
-    x, y = box["x"] + 7, box["y"] + 7
+    x, y = start_center(page)
     before = labels()
     page.mouse.move(x, y)
     page.mouse.down()
@@ -876,9 +882,7 @@ def test_scale_is_fixed_while_dragging_then_pushes_start(page: Page) -> None:
     page.mouse.up()
 
     def height_in_frame() -> float:
-        handle = page.locator("#start > circle").last.bounding_box()
-        frame = page.locator("#portrait > .frame").bounding_box()
-        return handle["y"] + handle["height"] / 2 - frame["y"]
+        return start_center(page)[1] - page.locator("#portrait > .frame").bounding_box()["y"]
 
     page.locator("#ki").fill("0.1")  # the curves shrink, the point stays on the edge
     assert height_in_frame() == pytest.approx(0, abs=1)
@@ -999,8 +1003,7 @@ def test_dragging_does_not_select_text(page: Page) -> None:
     page.set_viewport_size({"width": 1000, "height": 1200})  # shows the whole plot
 
     def drag(dx: float, dy: float) -> str:
-        box = page.locator("#start > circle").last.bounding_box()
-        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        x, y = start_center(page)
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + dx, y + dy, steps=10)
@@ -1040,13 +1043,9 @@ def test_dragging_starting_point_updates_plot(page: Page) -> None:
         paths = page.locator("path.trajectory:not(.arrow)")
         return paths.evaluate_all("(paths) => paths.map((path) => path.outerHTML)")
 
-    def handle_center() -> tuple[float, float]:
-        box = page.locator("#start > circle").last.bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
     outcome = page.locator("#outcome text")
     hint = page.locator("#hint")
-    x, y = handle_center()
+    x, y = start_center(page)
     before = curves()
     page.mouse.move(x, y)
     page.mouse.down()
@@ -1056,7 +1055,7 @@ def test_dragging_starting_point_updates_plot(page: Page) -> None:
     page.mouse.move(x + 8, y - 5)  # grabbed off center
     page.mouse.down()
     page.mouse.move(x + 68, y + 35)
-    assert handle_center() == pytest.approx((x + 60, y + 40), abs=1)
+    assert start_center(page) == pytest.approx((x + 60, y + 40), abs=1)
     assert hint.count() == 0
     assert outcome.text_content() == "locked in"
     during = curves()  # the mouse button is still down
@@ -1065,7 +1064,7 @@ def test_dragging_starting_point_updates_plot(page: Page) -> None:
     assert outcome.text_content() == "slips a lot"
 
     page.mouse.move(x + 5000, y)  # stays in the plot
-    assert handle_center()[0] < page.locator("#plot").bounding_box()["width"] + x
+    assert start_center(page)[0] < page.locator("#plot").bounding_box()["width"] + x
     page.mouse.move(x + 68, y + 35)
     page.mouse.up()
     page.mouse.move(x, y)

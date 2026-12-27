@@ -18,6 +18,20 @@ const TRAJECTORY_ARROW = 40;
 const LAST_PASSAGE_UPPER = 2;
 const LAST_PASSAGE_LOWER = 3;
 
+const SADDLE_RADIUS = 5; // in SVG units
+const START_COPY_RADIUS = 3.5; // of the starting point on the neighboring periods
+
+const GRID_STEP_BETA = Math.PI / 5;
+const GRID_STEP_ZETA = 0.1;
+const LINES_PER_MAJOR = 5; // every fifth grid line is darker
+const ALL_LABELS_LIMIT = 1; // all lines of ζ have labels if the plot ends below this ζ, otherwise the darker ones
+
+// Distances of the axis labels from the plot, in SVG units
+const TICK_LABEL_BELOW = 18;
+const TICK_LABEL_LEFT = 20;
+const AXIS_NAME_BELOW = 40;
+const AXIS_NAME_LEFT = 51;
+
 const LOCKIN_LABEL_DISTANCE = 32; // from the top of the lock-in domain, in SVG units
 const MIN_LABEL_SPACE = 24; // height of a region that has room for a label, in SVG units
 
@@ -52,7 +66,6 @@ function createPen(yLim) {
     line: (points, cls) => `<path class="${cls}" d="${path(points)}"/>`,
     area: (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`,
     dot: ([b, z], cls, radius) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="${radius}"/>`,
-    label: ([b, z], content, cls) => text(toX(b), toY(z), content, cls),
     // Repeats the content on the neighboring periods of β
     tile: (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join(""),
     // Arrowhead at the given point, in the direction from one point to another
@@ -62,8 +75,6 @@ function createPen(yLim) {
     },
   };
 }
-
-const range = (values) => [Math.min(...values), Math.max(...values)];
 
 // Cuts a curve where it slips over β = ±π, ±3π, ... and shifts the pieces to |β| < π.
 // Neighboring pieces share the step that crosses the line, so that no gap is visible.
@@ -125,26 +136,25 @@ export function cutAtPassage(points, passage) {
 
 function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }) {
   const cls = "lockin-line";
-  const upperIsBound = lockinCase === TWO_SEPARATRICES;
-  let svg = pen.line(cutAtPassage(lockinUpper.points, LAST_PASSAGE_UPPER), upperIsBound ? cls : `${cls} dotted`)
-    + pen.line(cutAtPassage(lockinLower.points, LAST_PASSAGE_LOWER), cls);
-  if (upperIsBound) {
-    svg += separatrixArrow(pen, lockinUpper, SEPARATRIX_ARROW, -1, cls)
-      + separatrixArrow(pen, lockinUpper, -SEPARATRIX_ARROW, -1, cls);
-  }
-  svg += separatrixArrow(pen, lockinLower, -SEPARATRIX_ARROW, +1, cls);
+  const arrow = (curve, value, direction) => separatrixArrow(pen, curve, value, direction, cls);
+  const upperCls = lockinCase === TWO_SEPARATRICES ? cls : `${cls} dotted`; // dotted if it is not a bound
+  const svg = pen.line(cutAtPassage(lockinUpper.points, LAST_PASSAGE_UPPER), upperCls)
+    + pen.line(cutAtPassage(lockinLower.points, LAST_PASSAGE_LOWER), cls)
+    + arrow(lockinLower, -SEPARATRIX_ARROW, +1);
   if (lockinCase === TWO_SEPARATRICES) {
-    svg += separatrixArrow(pen, lockinLower, SEPARATRIX_ARROW, +1, cls);
-  } else if (lockinCase === ONE_SEPARATRIX) { // the curve turns back
-    svg += separatrixArrow(pen, lockinLower, -SEPARATRIX_ARROW, -1, cls);
+    return svg
+      + arrow(lockinLower, SEPARATRIX_ARROW, +1)
+      + arrow(lockinUpper, SEPARATRIX_ARROW, -1)
+      + arrow(lockinUpper, -SEPARATRIX_ARROW, -1);
   }
+  if (lockinCase === ONE_SEPARATRIX) return svg + arrow(lockinLower, -SEPARATRIX_ARROW, -1); // it turns back
   return svg;
 }
 
 function drawTrajectory(pen, trajectory) {
   return splitIntoPeriods(trajectory).map((piece) => pen.line(piece, "trajectory")).join("")
     + trajectoryArrow(pen, trajectory)
-    + pen.dot(trajectory[0], "start-copy", 3.5); // visible on the neighboring periods
+    + pen.dot(trajectory[0], "start-copy", START_COPY_RADIUS); // visible on the neighboring periods
 }
 
 function trajectoryArrow(pen, trajectory) {
@@ -182,16 +192,13 @@ function pointAtDistance(pen, trajectory, distance) {
   return interpolate(previous, next, share);
 }
 
-function drawOscillation(pen, oscillation) {
-  return splitIntoPeriods(oscillation).map((piece) => pen.line(piece, "oscillation")).join("");
-}
-
 function drawSaddles(pen, { zPlus, zMinus }) {
-  return [-Math.PI, Math.PI].map((b) => pen.dot([b, zPlus], "saddle", 5) + pen.dot([b, zMinus], "saddle", 5)).join("");
+  const saddles = [-Math.PI, Math.PI].flatMap((b) => [[b, zPlus], [b, zMinus]]);
+  return saddles.map((saddle) => pen.dot(saddle, "saddle", SADDLE_RADIUS)).join("");
 }
 
 function drawLabels(pen, { slipUpper, domain }) {
-  const topOf = (points) => Math.max(PLOT.top, pen.toY(range(points.map(([, z]) => z))[1])); // visible part
+  const topOf = (points) => Math.max(PLOT.top, pen.toY(Math.max(...points.map(([, z]) => z)))); // visible part
   let svg = "";
   const slipBottom = topOf(slipUpper.points);
   if (slipBottom - PLOT.top > MIN_LABEL_SPACE) {
@@ -216,21 +223,20 @@ function drawGrid({ toX, toY, yLim }) {
   const { left, right, top, bottom } = PLOT;
   const vertical = (b, cls) => `<line class="${cls}" x1="${toX(b)}" x2="${toX(b)}" y1="${top}" y2="${bottom}"/>`;
   const horizontal = (z, cls) => `<line class="${cls}" x1="${left}" x2="${right}" y1="${toY(z)}" y2="${toY(z)}"/>`;
-  let svg = "";
-  for (let i = -6; i <= 6; i++) svg += vertical(i * Math.PI / 5, i % 5 ? "grid-minor" : "grid-major");
-  for (const i of multiples(yLim, 0.1)) svg += horizontal(i / 10, i % 5 ? "grid-minor" : "grid-major");
-  return svg;
+  const cls = (i) => (i % LINES_PER_MAJOR ? "grid-minor" : "grid-major");
+  return multiples(X_LIM, GRID_STEP_BETA).map((i) => vertical(i * GRID_STEP_BETA, cls(i))).join("")
+    + multiples(yLim, GRID_STEP_ZETA).map((i) => horizontal(i * GRID_STEP_ZETA, cls(i))).join("");
 }
 
 function drawAxisLabels({ toX, toY, text, yLim }) {
   const pi = '<tspan class="symbol">π</tspan>';
   const { left, right, top, bottom } = PLOT;
-  const step = yLim < 1 ? 0.1 : 0.5; // all lines or the major ones, so that these always have labels
+  const step = yLim < ALL_LABELS_LIMIT ? GRID_STEP_ZETA : LINES_PER_MAJOR * GRID_STEP_ZETA;
   const number = (value) => `${value < 0 ? "−" : ""}${Number(Math.abs(value).toFixed(1))}`;
-  return [[-Math.PI, `−${pi}`], [0, "0"], [Math.PI, pi]].map(([b, label]) => text(toX(b), bottom + 18, label)).join("")
-    + multiples(yLim, step).map((i) => text(left - 20, toY(i * step), number(i * step))).join("")
-    + text((left + right) / 2, bottom + 40, "β", "symbol")
-    + text(4, (top + bottom) / 2, "ζ", "symbol");
+  return [[-Math.PI, `−${pi}`], [0, "0"], [Math.PI, pi]].map(([b, label]) => text(toX(b), bottom + TICK_LABEL_BELOW, label)).join("")
+    + multiples(yLim, step).map((i) => text(left - TICK_LABEL_LEFT, toY(i * step), number(i * step))).join("")
+    + text((left + right) / 2, bottom + AXIS_NAME_BELOW, "β", "symbol")
+    + text(left - AXIS_NAME_LEFT, (top + bottom) / 2, "ζ", "symbol");
 }
 
 // Range of ζ that shows the curves
@@ -254,7 +260,7 @@ export function render(portrait, oscillation, trajectory, yLim = verticalLimit(p
       ${pen.tile(drawSeparatrices(pen, portrait))}
       ${drawLabels(pen, portrait)}
       ${pen.tile(drawTrajectory(pen, trajectory))}
-      ${pen.tile(drawOscillation(pen, oscillation))}
+      ${pen.tile(pen.line(oscillation, "oscillation"))}
       ${drawSaddles(pen, portrait)}
     </g>
     <rect class="frame" ${box}/>
