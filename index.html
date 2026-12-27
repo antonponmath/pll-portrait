@@ -3,33 +3,151 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Portrait of SRF-PLL</title>
+<title>SRF-PLL Portrait</title>
+<link rel="stylesheet" href="./lib/temml/Temml-Local.css">
 <link rel="stylesheet" href="./style.css">
+<script defer src="./lib/temml/temml.min.js"></script>
+<script type="module" src="./js/equations.js"></script>
+<script type="module" src="./js/notes.js"></script>
 <script type="module" src="./js/main.js"></script>
 </head>
 <body>
-<h1>Portrait of SRF-PLL</h1>
-<p id="parameters"></p>
+<header>
+  <h1>SRF-PLL Portrait Under Unbalanced Voltage</h1>
+  <a href="https://github.com/antonponmath/pll-portrait" title="Source code on GitHub"><img src="./lib/octicons/mark-github-16.svg" alt="Source code on GitHub"></a>
+</header>
 
-<label for="unbalance"><span>Unbalance factor <i class="symbol">κ</i></span><output id="unbalance-value" for="unbalance"></output></label>
-<input id="unbalance" type="range" min="0" max="30" step="0.1" value="10">
+<noscript><p class="no-javascript">This page doesn’t work without JavaScript!</p></noscript>
+
+<div class="intro">
+<p>
+    Grid-following inverters often use the <em>synchronous reference frame phase-locked loop</em> (SRF-PLL) to track the phase of the three-phase grid voltage. If the voltage is unbalanced, the tracking error oscillates at twice the grid frequency. Below we simulate the transient behavior of the SRF-PLL under unbalanced voltage and construct bounds on that behavior.
+</p>
+<p>
+    <strong>SRF-PLL equations.</strong>
+    Let us use the following notation:
+</p>
+<ul>
+    <li>\(\omega\) – grid frequency;</li>
+    <li>\(V\) – nominal peak of the grid voltage;</li>
+    <li>\(\kappa\) – unbalance factor;</li>
+    <li>\(K_{\rm p}\) and \(K_{\rm i}\) – proportional and integral gains of the PLL;</li>
+    <li>\(\beta\) – dynamical part<sup><a class="note-link" href="#phase-error-note" aria-label="Note">1</a></sup> of the phase tracking error;</li>
+    <li>\(\zeta\) – relative frequency tracking error in units of \(\omega\).</li>
+</ul>
+<p>
+    In the normalized time \(\tau = \omega t\), the PLL is described by the forced nonlinear oscillator equations
+    \[ \frac{d\beta}{d\tau} = -C_1 \mu(\tau) \sin\beta + \zeta + 1 - \frac{1 - \kappa^2}{\mu^2(\tau)}, \]
+    \[ \frac{d\zeta}{d\tau} = -C_2 \mu(\tau) \sin\beta \]
+    with coefficients \(C_1 = \frac{K_{\rm p} V}{\omega}\), \(C_2 = \frac{K_{\rm i} V}{\omega^2}\), and forcing \( \mu(\tau) = \sqrt{1 + 2\kappa \cos 2\tau + \kappa^2}. \)
+</p>
+<p>
+    <strong>Steady oscillation.</strong>
+    In real time \(t\), the forcing term \(\mu\) has frequency \(2\omega\) (twice the grid frequency). The amplitude of \(\mu\) increases with the voltage unbalance \(\kappa\). For \(\kappa\) not too large<sup><a class="note-link" href="#note-kappa-not-too-large">2</a></sup>, the forcing term produces a periodic solution that oscillates near zero. We call it the <em>steady oscillation</em>. Its frequency is also \(2\omega\).
+</p>
+<p>
+    <strong>Lock-in domain.</strong>
+    If the PLL converges to the steady oscillation without its phase error \(\beta\) ever reaching \(\pm\pi\) rad (modulo \(2\pi\)), we say that the PLL <em>locks in</em>. Otherwise, we say that it <em>slips</em>, and we may say that it slipped \(N\) times if that’s how many times \(\beta\) crossed \(\pm\pi\). Slippage is undesirable because it likely means that the phase estimate took one or more \(2\pi\)-turns before settling into the steady oscillation.
+</p>
+<p>
+    The set of initial states from which the PLL always locks in, no matter the initial time, is called its <em>lock-in domain</em>. Keeping the PLL inside the lock-in domain ensures that the phase error converges directly to small values without excessive transient. The lock-in domain depends on the PLL’s gains \(K_{\rm p}\) and \(K_{\rm i}\) and on the unbalance factor \(\kappa\).
+</p>
+<p>
+    <strong>What we do.</strong>
+    We apply the method of <em>comparison systems</em> <a class="note-link" href="#reference-1">[1]</a> to estimate the lock-in domain of the PLL and the region where slippage is unavoidable.
+</p>
+<p>
+    We assume that the grid frequency is 50&nbsp;Hz and the nominal voltage is 230&nbsp;V RMS (325&nbsp;V peak).
+</p>
+<p>
+    The plot below shows the following:
+</p>
+<ul>
+    <li>Blue area (“guaranteed lock-in”) – an estimate of the lock-in domain. Starting here, the PLL never crosses the line \(\beta = \pm\pi\). For large unbalance factors, this area disappears, because the comparison method fails.</li>
+    <li>Red area (“guaranteed slippage”) – starting here, the PLL slips at least once, so these points cannot be in the lock-in domain. The actual lock-in domain’s boundary is somewhere between the blue and red areas.</li>
+    <li>Red and blue lines with arrows – separatrices of the right and left comparison systems, respectively. These lines “bound” the PLL in the sense that it always crosses them in a specific direction. For details, see <a class="note-link" href="#reference-1">[1]</a>.</li>
+    <li>Gray area – where the comparison method is inconclusive. Starting here, the PLL may or may not slip, and this may or may not depend on the initial time.</li>
+    <li>Thin black line – an actual trajectory of the PLL. Its initial point can be dragged, and the initial time can be adjusted with the slider below the plot. Use it to probe the gray area, for example.</li>
+</ul>
+<p>
+    Changing the following parameters updates the plot. Parameter presets <em>a</em>, <em>b</em>, <em>c</em>, and <em>d</em> approximately correspond to the four cases in Fig.&nbsp;4 in <a class="note-link" href="#reference-1">[1]</a>. Preset <em>b′</em> has the parameters of <em>b</em>, but the initial point of the trajectory is such that \(\zeta\) oscillates near \(-2\). This corresponds to the PLL settling on a wrong solution: it tracks the frequency \(-\omega\) or, in other words, tracks the <em>negative</em> sequence of the voltage.
+</p>
+</div>
+
+
+<fieldset>
+  <legend>Parameters</legend>
+  <div class="parameters">
+    <label for="kp">Proportional gain</label>
+    <output id="kp-value" for="kp"></output>
+    <div class="slider"><input id="kp" type="range" autocomplete="off" min="0.1" max="0.5" step="0.001" value="0.3"></div>
+    <label for="ki">Integral gain</label>
+    <output id="ki-value" for="ki"></output>
+    <div class="slider"><input id="ki" type="range" autocomplete="off" min="0" max="2" step="0.001" value="1"></div>
+    <label for="unbalance">Unbalance factor</label>
+    <output id="unbalance-value" for="unbalance"></output>
+    <div class="slider"><input id="unbalance" type="range" autocomplete="off" min="0" max="20" step="0.1" value="5"></div>
+    <span>Damping factor</span>
+    <span id="damping" class="wide"></span>
+    <span>Natural frequency</span>
+    <span id="natural-frequency" class="wide"></span>
+    <span>Bandwidth (−3 dB)</span>
+    <span id="bandwidth" class="wide"></span>
+  </div>
+  <div class="presets">
+    <span>Presets:</span>
+    <button type="button" value="a" aria-description="Oscillatory type, two separatrices bound the lock-in domain">a</button>
+    <button type="button" value="b" aria-description="Oscillatory type, one separatrix bounds the lock-in domain">b</button>
+    <button type="button" value="b'" aria-description="Never locks in, follows the negative sequence of the voltage">b′</button>
+    <button type="button" value="c" aria-description="Overdamped type, two separatrices bound the lock-in domain">c</button>
+    <button type="button" value="d" aria-description="Overdamped type, one separatrix bounds the lock-in domain">d</button>
+  </div>
+</fieldset>
 
 <svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta">
+  <defs>
+    <filter id="shadow" x="-20%" y="-50%" width="140%" height="220%">
+      <feDropShadow dx="1.5" dy="2.5" stdDeviation="2.5" flood-opacity="0.35"></feDropShadow>
+    </filter>
+    <marker id="arrowhead" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="8" refX="9" refY="4" orient="auto">
+      <path d="M0,0L11,4L0,8Z"></path>
+    </marker>
+  </defs>
   <g id="portrait"></g>
   <g id="start" class="start">
     <g id="hint" class="hint">
-      <filter id="shadow" x="-20%" y="-50%" width="140%" height="220%">
-        <feDropShadow dx="1.5" dy="2.5" stdDeviation="2.5" flood-opacity="0.35"></feDropShadow>
-      </filter>
-      <rect x="-57" y="60" width="154" height="28" rx="4" filter="url(#shadow)"></rect>
-      <line x1="15.5" y1="60" x2="6" y2="22"></line>
-      <path d="M3.5,12L10,21.5L2.2,23.5Z"></path>
-      <text x="20" y="75">drag the initial point</text>
+      <!-- From the center of the box towards the initial point, which is at (0, 0) -->
+      <line x1="-32" y1="-64" x2="-6.5" y2="-13" marker-end="url(#arrowhead)"></line>
+      <g transform="translate(-32 -64)">
+        <rect x="-77" y="-14" width="154" height="28" rx="4" filter="url(#shadow)"></rect>
+        <text y="1">drag the initial point</text>
+      </g>
     </g>
     <g id="outcome" class="outcome"></g>
     <circle class="grab-area" r="20"></circle>
     <circle r="7"></circle>
   </g>
 </svg>
+
+<div class="initial-time">
+  <label for="start-time">Initial time: <output id="start-time-value" for="start-time"></output></label>
+  <div class="slider"><input id="start-time" type="range" autocomplete="off" min="0" max="10" step="0.1" value="0"></div>
+  <button id="play" type="button" aria-label="Play">
+    <svg viewBox="0 0 16 16"><path class="play-icon" d="M4,2L14,8L4,14Z"></path><path class="pause-icon" d="M3,2H7V14H3ZM9,2H13V14H9Z"></path></svg>
+  </button>
+</div>
+
+<footer>
+<p id="phase-error-note">
+    1. The phase tracking error is measured relative to the average voltage vector. It consists of two parts. The “dynamical part” \(\beta\) is the phase error relative to the instantaneous voltage vector. The other (“passthrough”) part is a known periodic function that we ignore here.
+</p>
+<p id="note-kappa-not-too-large">
+    2. If \(\kappa\) is small enough, the nominal behavior of the PLL is mostly preserved: the perfect zero-error equilibrium deforms into a unique small stable oscillation to which the PLL converges from almost any initial state. Once \(\kappa\) becomes large, the forcing dominates and may produce multiple large oscillations that may be stable or unstable.
+</p>
+<p id="reference-1">
+    [1] A.&nbsp;Ponomarev, V.&nbsp;Hagenmeyer, L.&nbsp;Gröll. <em>Nonlinear analysis of the synchronous reference frame phase-locked loop under unbalanced grid voltage</em>. Nonlinear Dynamics <strong>112</strong>: 9225–9243. 2024. <a href="https://doi.org/10.1007/s11071-024-09532-9">At publisher</a>. <a href="https://doi.org/10.36227/techrxiv.24433444.v3">At TechRxiv</a>.
+</p>
+</footer>
+<div id="popup" popover></div>
 </body>
 </html>

@@ -22,8 +22,13 @@ MODULES = ["model", "integrator", "portrait", "drawing"]
 TIMEOUT_MS = 30_000
 MAX_RESULT_LENGTH = 5_000_000  # normal results are well below 1 MB
 
-START = (-2.0, 0.8)  # in the lock-in domain for the default gains and kappa < 0.19
+START = (-2.0, 0.8)  # in the lock-in domain for the tuning of Fig. 4a-b and kappa < 0.19
 SIDES = ["left", "right"]
+Gains = dict[str, float]
+OSCILLATORY: Gains = {"kp": 0.483, "ki": 182}  # Fig. 4a-b
+OVERDAMPED: Gains = {"kp": 0.483, "ki": 12.14}  # Fig. 4c-d
+SLOW: Gains = {"kp": 0.5, "ki": 1}  # the most overdamped within the sliders
+REALISTIC: Gains = {"kp": 0.3, "ki": 10}  # where the sliders start
 KAPPAS = [0.0, 0.05, 0.1, 0.15, 0.3]
 PHASES = [-2.5, -1.0, 1.0, 2.5]
 ZETAS = np.linspace(-3.0, 5.0, 33).tolist()  # covers all branches of G
@@ -58,7 +63,7 @@ def browser() -> Iterator[Browser]:
 
 @pytest.fixture
 def page(browser: Browser, url: str) -> Iterator[Page]:
-    page = browser.new_page()
+    page = browser.new_page(viewport={"width": 1280, "height": 2400})  # the whole page is visible
     page.goto(url)
     yield page
     page.close()
@@ -67,17 +72,18 @@ def page(browser: Browser, url: str) -> Iterator[Page]:
 @pytest.fixture
 def run_js(page: Page) -> RunJS:
     """Calls a JavaScript function in the page, fails if it throws or takes too long.
-    The function can use everything that the modules export."""
+    The function can use everything that the modules export, and PLL: the tuning of Fig. 4a-b."""
 
     def run(function: str, argument: Any = None) -> Any:
         # Started from a timer, because page.evaluate() would wait for a frozen page forever
         page.evaluate(
-            """([source, argument, maxLength, modules]) => {
+            """([source, argument, maxLength, modules, gains]) => {
                 window.outcome = null;
                 setTimeout(async () => {
                     try {
                         const imported = await Promise.all(modules.map((name) => import(`/js/${name}.js`)));
                         const names = Object.assign({}, ...imported);
+                        names.PLL = { ...names.GRID, ...gains };
                         const run = Function(...Object.keys(names), `return (${source})`)(...Object.values(names));
                         const json = JSON.stringify(run(argument));
                         if (json.length > maxLength) throw Error(`Result too long: ${json.length}`);
@@ -87,7 +93,7 @@ def run_js(page: Page) -> RunJS:
                     }
                 });
             }""",
-            [function, argument, MAX_RESULT_LENGTH, MODULES],
+            [function, argument, MAX_RESULT_LENGTH, MODULES, OSCILLATORY],
         )
         page.wait_for_function("window.outcome", timeout=TIMEOUT_MS)
         outcome = page.evaluate("window.outcome")
@@ -97,10 +103,12 @@ def run_js(page: Page) -> RunJS:
     return run
 
 
-def reference_system(run_js: RunJS, kappa: float, side: str) -> RHS:
+def reference_system(
+    run_js: RunJS, kappa: float, side: str, gains: Gains = OSCILLATORY
+) -> RHS:
     """Comparison system (16) or (17) from the paper, with G found directly from its definition:
     the minimum or maximum of (zeta + F(mu)) / mu over mu between 1 - kappa and 1 + kappa."""
-    coefficients = run_js("() => coefficients(PLL)")
+    coefficients = run_js("(gains) => coefficients({ ...PLL, ...gains })", gains)
     C1, C2 = coefficients["C1"], coefficients["C2"]
     side_sign = 1 if side == "left" else -1
 
@@ -122,20 +130,46 @@ def reference_system(run_js: RunJS, kappa: float, side: str) -> RHS:
     return rhs
 
 
-def compute_portrait(run_js: RunJS, kappa: float) -> dict[str, Any]:
-    return run_js("(kappa) => computePortrait(PLL, kappa)", kappa)
+def compute_portrait(
+    run_js: RunJS, kappa: float, gains: Gains = OSCILLATORY
+) -> dict[str, Any]:
+    return run_js(
+        "([kappa, gains]) => computePortrait({ ...PLL, ...gains }, kappa)",
+        [kappa, gains],
+    )
 
 
-def compute_trajectory(run_js: RunJS, kappa: float, start: State) -> np.ndarray:
+def compute_trajectory(
+    run_js: RunJS,
+    kappa: float,
+    start: State,
+    gains: Gains = OSCILLATORY,
+    start_time: float = 0.0,
+) -> np.ndarray:
     return np.array(
         run_js(
-            "([kappa, start]) => computeTrajectory(PLL, kappa, start)", [kappa, start]
+            """([kappa, start, gains, startTime]) =>
+                computeTrajectory({ ...PLL, ...gains }, kappa, start, undefined, startTime)""",
+            [kappa, start, gains, start_time],
         )
     )
 
 
-def compute_oscillation(run_js: RunJS, kappa: float) -> np.ndarray:
-    return np.array(run_js("(kappa) => computeOscillation(PLL, kappa)", kappa))
+def compute_oscillation(
+    run_js: RunJS, kappa: float, gains: Gains = OSCILLATORY
+) -> np.ndarray:
+    return np.array(
+        run_js(
+            "([kappa, gains]) => computeOscillation({ ...PLL, ...gains }, kappa)",
+            [kappa, gains],
+        )
+    )
+
+
+def start_center(page: Page) -> tuple[float, float]:
+    """Center of the initial point in the window."""
+    box = page.locator("#start > circle").last.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
 # ---------- Equations ----------
@@ -158,10 +192,12 @@ def test_equations_match_definition(run_js: RunJS, kappa: float, side: str) -> N
     np.testing.assert_allclose(actual, expected, atol=1e-12)
 
 
-def forced_reference(run_js: RunJS, kappa: float) -> RHS:
+def forced_reference(
+    run_js: RunJS, kappa: float, gains: Gains = OSCILLATORY
+) -> RHS:
     """The PLL under unbalanced voltage. In the frame rotating with the positive sequence, the
     voltage vector is 1 + kappa * exp(-2jt): mu is its length, and F follows from its rotation."""
-    coefficients = run_js("() => coefficients(PLL)")
+    coefficients = run_js("(gains) => coefficients({ ...PLL, ...gains })", gains)
     C1, C2 = coefficients["C1"], coefficients["C2"]
 
     def rhs(time: float, state: State) -> State:
@@ -205,9 +241,10 @@ def test_coefficients_match_paper(run_js: RunJS) -> None:
 # ---------- Portrait against SciPy ----------
 
 
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 1.0, "ki": 20}])
 @pytest.mark.parametrize("kappa", [0.05, 0.1, 0.15])
-def test_separatrices_match_scipy(run_js: RunJS, kappa: float) -> None:
-    portrait = compute_portrait(run_js, kappa)
+def test_separatrices_match_scipy(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    portrait = compute_portrait(run_js, kappa, gains)
 
     def leave_strip(_t: float, state: np.ndarray) -> float:
         return abs(state[0]) - pi
@@ -222,13 +259,13 @@ def test_separatrices_match_scipy(run_js: RunJS, kappa: float) -> None:
     ]:
         points = portrait[name]["points"]
         solution = solve_ivp(
-            reference_system(run_js, kappa, side),
-            t_span=(0.0, -60.0),
+            reference_system(run_js, kappa, side, gains),
+            t_span=(0.0, -400.0),
             y0=points[0],
             events=leave_strip,
             rtol=1e-9,
             atol=1e-11,
-            max_step=0.1,
+            max_step=0.5,
         )
         assert solution.status == 1, f"{name} does not leave the strip"
         np.testing.assert_allclose(
@@ -236,50 +273,168 @@ def test_separatrices_match_scipy(run_js: RunJS, kappa: float) -> None:
         )
 
 
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 1.0, "ki": 20}, SLOW])
+@pytest.mark.parametrize("kappa", [0.0, 0.1, 0.3])
+def test_separatrices_start_along_saddle_direction(
+    run_js: RunJS, kappa: float, gains: Gains
+) -> None:
+    """The velocity at the start of the separatrix points to the saddle."""
+    portrait = compute_portrait(run_js, kappa, gains)
+    for name, side, saddle in [
+        ("slipUpper", "right", (pi, portrait["zPlus"])),
+        ("slipLower", "right", (-pi, portrait["zMinus"])),
+        ("lockinUpper", "left", (pi, portrait["zMinus"])),
+        ("lockinLower", "left", (-pi, portrait["zPlus"])),
+    ]:
+        offset = np.array(portrait[name]["points"][0]) - saddle
+        system = reference_system(run_js, kappa, side, gains)
+        velocity = np.array(system(0.0, tuple(saddle + offset)))
+        directions = offset / np.hypot(*offset), velocity / np.hypot(*velocity)
+        np.testing.assert_allclose(directions[1], -directions[0], atol=0.01)
+
+
 @pytest.mark.parametrize(
-    ("kappa", "expected"),
+    ("gains", "kappa", "expected"),
     [
-        (0.1, "TWO_SEPARATRICES"),  # Fig. 4a
-        (0.15, "ONE_SEPARATRIX"),  # Fig. 4b
-        (0.3, "NO_ESTIMATE"),
+        (OSCILLATORY, 0.1, "TWO_SEPARATRICES"),  # Fig. 4a
+        (OSCILLATORY, 0.15, "ONE_SEPARATRIX"),  # Fig. 4b
+        (OSCILLATORY, 0.3, "NO_ESTIMATE"),
+        (OVERDAMPED, 0.1, "TWO_SEPARATRICES"),  # Fig. 4c
+        (OVERDAMPED, 0.15, "ONE_SEPARATRIX"),  # Fig. 4d
+        (OVERDAMPED, 0.3, "NO_ESTIMATE"),
+        (SLOW, 0.1, "TWO_SEPARATRICES"),
+        (REALISTIC, 0.05, "TWO_SEPARATRICES"),
+        ({"kp": 0.133, "ki": 2.9}, 0.04, "TWO_SEPARATRICES"),  # 10 Hz
     ],
 )
-def test_lockin_case(run_js: RunJS, kappa: float, expected: str) -> None:
+def test_lockin_case(
+    run_js: RunJS, gains: Gains, kappa: float, expected: str
+) -> None:
     assert run_js(
-        f"(kappa) => computePortrait(PLL, kappa).lockinCase === {expected}", kappa
+        f"([gains, kappa]) => computePortrait({{ ...PLL, ...gains }}, kappa).lockinCase === {expected}",
+        [gains, kappa],
     )
 
 
+def test_overdamped_portrait_matches_paper(run_js: RunJS) -> None:
+    """The heights of the curves above and below the origin, read off Fig. 4c."""
+    portrait = compute_portrait(run_js, 0.1, OVERDAMPED)
+    for name, expected in [
+        ("slipUpper", 0.97),
+        ("lockinUpper", 0.69),
+        ("lockinLower", -0.52),
+        ("slipLower", -1.05),
+    ]:
+        beta, zeta = np.array(portrait[name]["points"]).T
+        assert zeta[np.argmin(np.abs(beta))] == pytest.approx(expected, abs=0.02)
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED])
 @pytest.mark.parametrize("kappa", [0.05, 0.1, 0.15])
-def test_trajectory_matches_scipy(run_js: RunJS, kappa: float) -> None:
-    trajectory = compute_trajectory(run_js, kappa, START)
+@pytest.mark.parametrize("start_time", [0.0, 1.0, 4.5])
+def test_trajectory_matches_scipy(
+    run_js: RunJS, start_time: float, kappa: float, gains: Gains
+) -> None:
+    """It ends after the first forcing period that brings it close to the oscillation."""
+    trajectory = compute_trajectory(run_js, kappa, START, gains, start_time)
+    steady = solve_ivp(
+        forced_reference(run_js, kappa, gains),
+        t_span=(0.0, start_time + pi),
+        y0=compute_oscillation(run_js, kappa, gains)[0],
+        rtol=1e-9,
+        atol=1e-11,
+    ).y[:, -1]
+    times = start_time + pi * np.arange(301)
     solution = solve_ivp(
-        forced_reference(run_js, kappa),
-        t_span=(0.0, run_js("() => T_TRAJECTORY")),
+        forced_reference(run_js, kappa, gains),
+        t_span=(times[0], times[-1]),
         y0=START,
+        t_eval=times,
         rtol=1e-9,
         atol=1e-11,
     )
-    np.testing.assert_allclose(trajectory[-1], solution.y[:, -1], atol=1e-4)
+    beta, zeta = solution.y - steady[:, np.newaxis]
+    settled = np.hypot(2 * np.sin(beta / 2), zeta) < 0.003
+    assert settled.any()
+    np.testing.assert_allclose(
+        trajectory[-1], solution.y[:, np.argmax(settled)], atol=1e-4
+    )
 
 
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, SLOW])
 @pytest.mark.parametrize("kappa", [0.05, 0.15, 0.3])
-def test_oscillation_matches_scipy(run_js: RunJS, kappa: float) -> None:
-    oscillation = compute_oscillation(run_js, kappa)
+def test_oscillation_matches_scipy(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    """The PLL is started on the oscillation and has to follow it for many periods."""
+    oscillation = compute_oscillation(run_js, kappa, gains)
     solution = solve_ivp(
-        forced_reference(run_js, kappa),
+        forced_reference(run_js, kappa, gains),
         t_span=(0.0, 41 * pi),
-        y0=(0.0, 0.0),
+        y0=oscillation[0],
         t_eval=np.linspace(40 * pi, 41 * pi, 200),
         rtol=1e-9,
         atol=1e-11,
     )
     np.testing.assert_allclose(oscillation[0], solution.y[:, 0], atol=1e-4)
-    np.testing.assert_allclose(oscillation[-1], oscillation[0], atol=1e-4)  # closed
+    np.testing.assert_allclose(oscillation[-1], oscillation[0], atol=1e-6)  # closed
     for extremum in [np.min, np.max]:
         np.testing.assert_allclose(
             extremum(oscillation, axis=0), extremum(solution.y, axis=1), atol=1e-3
         )
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED])
+def test_oscillation_attracts(run_js: RunJS, gains: Gains) -> None:
+    solution = solve_ivp(
+        forced_reference(run_js, 0.15, gains), (0.0, 100 * pi), (0.0, 0.0), rtol=1e-9, atol=1e-11
+    )
+    steady = compute_oscillation(run_js, 0.15, gains)[0]
+    np.testing.assert_allclose(solution.y[:, -1], steady, atol=1e-4)
+
+
+# ---------- Characteristics of the tuning ----------
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, SLOW, {"kp": 0.2, "ki": 400}])
+def test_characteristics(run_js: RunJS, gains: Gains) -> None:
+    actual = run_js("(gains) => characteristics({ ...PLL, ...gains }, 0.1)", gains)
+    pll = run_js("(gains) => ({ ...PLL, ...gains })", gains)
+    K1, K2 = pll["kp"] * pll["voltage"], pll["ki"] * pll["voltage"]
+
+    # The poles of the closed loop are -damping * w +- w * sqrt(damping^2 - 1)
+    poles = np.roots([1, K1, K2])
+    natural_frequency = sqrt(abs(np.prod(poles)))
+    assert actual["naturalFrequency"] == pytest.approx(natural_frequency / (2 * pi))
+    assert actual["damping"] == pytest.approx(-sum(poles).real / 2 / natural_frequency)
+
+    def gain(frequency: float) -> float:
+        s = 2j * pi * frequency
+        return abs((K1 * s + K2) / (s**2 + K1 * s + K2))
+
+    bandwidth = actual["bandwidth"]
+    assert gain(bandwidth) == pytest.approx(1 / sqrt(2))
+    assert all(gain(f) < 1 / sqrt(2) for f in np.linspace(1.01, 20, 50) * bandwidth)
+
+
+@pytest.mark.parametrize("ki", [12.14, 17.0, 18.9, 21.0, 182.0])
+@pytest.mark.parametrize("kappa", [0.0, 0.1, 0.3])
+def test_type_follows_definition(run_js: RunJS, ki: float, kappa: float) -> None:
+    """Definition 1: the Q factor (8) is above or below 1/2 at all times."""
+    gains = {"ki": ki}
+    actual = run_js(
+        "([gains, kappa]) => characteristics({ ...PLL, ...gains }, kappa).type",
+        [gains, kappa],
+    )
+    C = run_js("(gains) => coefficients({ ...PLL, ...gains })", gains)
+    mu = np.abs(1 + kappa * np.exp(-2j * np.linspace(0, pi, 201)))
+    Q = np.sqrt(C["C2"] / (C["C1"] ** 2 * mu))
+    expected = (
+        "oscillatory"
+        if np.all(Q > 0.5)
+        else "overdamped"
+        if np.all(Q < 0.5)
+        else "time-varying"
+    )
+    assert actual == expected
 
 
 # ---------- Common sense ----------
@@ -348,24 +503,36 @@ def test_trajectory_settles_on_oscillation(run_js: RunJS, kappa: float) -> None:
     trajectory = compute_trajectory(run_js, kappa, START)
     domain = np.array(portrait["domain"])
     assert all(is_inside(point, domain) for point in trajectory)
-    oscillation = compute_oscillation(run_js, kappa)
-    end = trajectory[-60:]  # about one forcing period
-    for extremum in [np.min, np.max]:
-        np.testing.assert_allclose(
-            extremum(end, axis=0), extremum(oscillation, axis=0), atol=2e-3
-        )
+    steady = compute_oscillation(run_js, kappa)[0]
+    assert np.hypot(*(trajectory[-1] - steady)) < 0.003
 
 
-@pytest.mark.parametrize("kappa", [0.0, 0.05, 0.1, 0.15])
-def test_guarantees_hold(run_js: RunJS, kappa: float) -> None:
+def test_endless_slipping_is_cut(run_js: RunJS) -> None:
+    trajectory = compute_trajectory(run_js, 0.1, (0.0, 2.8), {"kp": 0.2, "ki": 5})
+    assert trajectory[-1][0] == pytest.approx(39 * pi)
+    assert np.all(trajectory[:, 0] < 39 * pi + 1e-6)
+
+
+@pytest.mark.parametrize(
+    ("gains", "height"),  # of the interesting part of the portrait
+    [(OSCILLATORY, 2.4), (OVERDAMPED, 1.2), (REALISTIC, 0.8)],
+)
+@pytest.mark.parametrize("kappa", [0.0, 0.03, 0.06, 0.09])
+def test_guarantees_hold(
+    run_js: RunJS, kappa: float, gains: Gains, height: float
+) -> None:
     """The PLL slips from everywhere in the slipping regions, and nowhere in the domain."""
-    starts = [(b, z) for b in np.linspace(-3, 3, 13) for z in np.linspace(-2.4, 2.4, 13)]
-    portrait = compute_portrait(run_js, kappa)
+    starts = [(b, z) for b in np.linspace(-3, 3, 13) for z in np.linspace(-height, height, 13)]
+    portrait = compute_portrait(run_js, kappa, gains)
     slip_regions = [np.array(region) for region in portrait["slipRegions"]]
     domain = np.array(portrait["domain"])
     slipped = run_js(
-        "([kappa, starts]) => starts.map((start) => countSlips(computeTrajectory(PLL, kappa, start)) > 0)",
-        [kappa, starts],
+        """([kappa, starts, gains]) => {
+            const pll = { ...PLL, ...gains };
+            const oscillation = computeOscillation(pll, kappa);
+            return starts.map((start) => countSlips(computeTrajectory(pll, kappa, start, oscillation)) > 0);
+        }""",
+        [kappa, starts, gains],
     )
     checked = 0
     for start, start_slipped in zip(starts, slipped):
@@ -392,14 +559,14 @@ def test_only_coefficients_matter(run_js: RunJS) -> None:
         )
 
 
-@pytest.mark.parametrize("ki", [20, 100, 182, 1000])
-@pytest.mark.parametrize("kp", [0.3, 0.483, 2.5])
+@pytest.mark.parametrize("ki", [1, 12.14, 40, 100])  # range of the sliders
+@pytest.mark.parametrize("kp", [0.1, 0.266, 0.5])
 def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     """Computes and draws the portrait for the whole range of the unbalance slider."""
     count = run_js(
         """([kp, ki]) => {
             let count = 0;
-            for (let permille = 0; permille <= 300; permille += 2) {
+            for (let permille = 0; permille <= 200; permille += 2) {
                 const pll = { ...PLL, kp, ki };
                 const kappa = permille / 1000;
                 render(computePortrait(pll, kappa), computeOscillation(pll, kappa), computeTrajectory(pll, kappa, [3, 2.4]));
@@ -410,10 +577,10 @@ def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
         }""",
         [kp, ki],
     )
-    assert count == 151
+    assert count == 101
 
 
-# ---------- Starting point of the trajectory ----------
+# ---------- Initial point of the trajectory ----------
 
 
 def test_slipping_trajectory_is_split_into_periods(run_js: RunJS) -> None:
@@ -433,6 +600,19 @@ def test_slipping_trajectory_is_split_into_periods(run_js: RunJS) -> None:
         assert np.all(np.abs(piece[first:last, 0]) <= pi)
     for before, after in zip(pieces, pieces[1:]):
         np.testing.assert_allclose(before[-2:] - after[:2], [[2 * pi, 0]] * 2, atol=1e-9)
+
+
+def test_curves_repeat_on_neighboring_periods(page: Page) -> None:
+    """The copies are 2 pi to the left and right of the originals."""
+    boxes = page.evaluate(
+        """() => ["regions", "separatrices", "trajectory"].map((id) =>
+            [`[id="${id}"]`, `use[href="#${id}"]`].flatMap((selector) =>
+                [...document.querySelectorAll(selector)].map((shape) => shape.getBoundingClientRect().x)))"""
+    )
+    ticks = page.locator("#portrait > text .symbol")  # of the labels at -pi and pi
+    left, right = (tick.bounding_box()["x"] for tick in ticks.all())
+    for original, *copies in boxes:
+        assert copies == pytest.approx([original - (right - left), original + (right - left)], abs=5)
 
 
 def test_coinciding_separatrices_are_drawn_once(page: Page) -> None:
@@ -458,7 +638,8 @@ def test_spiraling_separatrix_is_cut(run_js: RunJS, kappa: float) -> None:
         kappa,
     )
     assert drawn[:-1] == points[: len(drawn) - 1]
-    first_passage = next(z for b, z in drawn if b > 0)
+    after = next(i for i, (b, _) in enumerate(drawn) if b > 0)
+    first_passage = np.interp(0, *np.transpose(drawn[after - 1 : after + 1]))
     assert drawn[-1][0] == 0
     assert first_passage < drawn[-1][1] < 0
 
@@ -473,6 +654,8 @@ def test_spiraling_separatrix_is_cut(run_js: RunJS, kappa: float) -> None:
         ([3, 3.2, 3, 0], 2),  # slips and returns
         ([pi, 3, 0], 0),
         ([-pi, -4], 1),
+        ([0, 6, 12, 5 * pi], 2),  # between two periods, should not hang
+        ([0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 39 * pi / 2], 10),
     ],
 )
 def test_count_slips(run_js: RunJS, phases: list[float], expected: int) -> None:
@@ -490,9 +673,7 @@ def test_count_slips(run_js: RunJS, phases: list[float], expected: int) -> None:
         (4, "slips a lot"),
     ],
 )
-def test_outcome_fits_frame(
-    page: Page, run_js: RunJS, slips: int, expected: str
-) -> None:
+def test_outcome_fits_frame(run_js: RunJS, slips: int, expected: str) -> None:
     label, text_width, frame_width = run_js(
         """(slips) => {
             const trajectory = computeTrajectory(PLL, 0.1, [-2, 0.8]);
@@ -509,20 +690,296 @@ def test_outcome_fits_frame(
     assert 6 < frame_width - text_width < 36
 
 
-def test_unbalance_does_not_move_starting_point(page: Page) -> None:
-    transforms = set()
-    for percent in ["0", "10", "20", "30"]:
-        page.locator("#unbalance").fill(percent)
-        transforms.add(page.locator("#start").get_attribute("transform"))
-    assert len(transforms) == 1
+@pytest.mark.parametrize(
+    ("start", "side_x", "side_y"),  # +1 is to the right and below
+    [
+        ((-2.0, 0.8), -1, 1),  # the trajectory goes up right
+        ((1.0, 1.0), -1, -1),  # down right
+        ((2.0, -0.8), 1, -1),  # down left
+        ((-1.0, -1.0), 1, 1),  # up left
+        ((1.0, 2.5), -1, 1),  # down right, but there is no room above
+        ((-1.0, -2.5), 1, -1),  # up left, but there is no room below
+    ],
+)
+def test_outcome_is_opposite_to_trajectory(
+    run_js: RunJS, start: State, side_x: int, side_y: int
+) -> None:
+    stem, box, handle_y, frame = run_js(
+        """(start) => {
+            const trajectory = computeTrajectory(PLL, 0.1, start);
+            const pen = render(computePortrait(PLL, 0.1), computeOscillation(PLL, 0.1), trajectory);
+            const outcome = document.getElementById("outcome");
+            outcome.innerHTML = drawOutcome(pen, trajectory, 0);
+            const line = outcome.querySelector("line");
+            const corners = (box) => [box.x, box.y, box.x + box.width, box.y + box.height];
+            return [[line.x2.baseVal.value, line.y2.baseVal.value],
+                    corners(outcome.querySelector("rect").getBBox()),
+                    pen.toY(start[1]),
+                    corners(document.querySelector("#portrait > .frame").getBBox())];
+        }""",
+        start,
+    )
+    assert np.sign(stem).tolist() == [side_x, side_y]
+    assert abs(stem[0]) == abs(stem[1])  # 45 degrees
+    left, top, right, bottom = box
+    corner = (left if side_x > 0 else right, top if side_y > 0 else bottom)
+    np.testing.assert_allclose(corner, stem, atol=1.5)
+    assert frame[1] <= handle_y + top
+    assert handle_y + bottom <= frame[3]
 
 
+def test_initial_time_changes_only_trajectory(page: Page) -> None:
+    def drawn(selector: str) -> list[str]:
+        shapes = page.locator(f"#portrait {selector}")
+        return shapes.evaluate_all("(shapes) => shapes.map((shape) => shape.outerHTML)")
+
+    others = ".slip-line, .lockin-line, .oscillation, #portrait > text"
+    trajectory = drawn(".trajectory")
+    rest = drawn(others)
+    slider = page.locator("#start-time")
+    assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+    slider.fill("5")
+    assert page.locator("#start-time-value").inner_text() == "5.0 ms"
+    assert drawn(".trajectory") != trajectory
+    assert drawn(others) == rest
+
+
+def test_play_cycles_initial_time(page: Page) -> None:
+    def shown_time() -> float:
+        return float(page.locator("#start-time-value").inner_text().removesuffix(" ms"))
+
+    def trajectory() -> str:
+        return page.locator("#portrait .trajectory").first.get_attribute("d")
+
+    slider = page.locator("#start-time")
+    slider.fill("9.5")
+    before = trajectory()
+    page.get_by_role("button", name="Play").click()
+    page.wait_for_function("Number(document.getElementById('start-time').value) < 5")  # wraps
+    page.wait_for_function("Number(document.getElementById('start-time').value) > 0.3")
+    assert trajectory() != before
+    page.locator("#kp").fill("0.4")  # does not stop it
+    page.get_by_role("button", name="Pause").click()
+    paused = shown_time()
+    assert paused == pytest.approx(float(slider.input_value()), abs=0.11)
+    page.wait_for_timeout(200)
+    assert shown_time() == paused
+
+    page.get_by_role("button", name="Play").click()
+    slider.fill("3")  # moving the slider pauses
+    page.wait_for_timeout(200)
+    assert shown_time() == 3.0
+    assert page.get_by_role("button", name="Play").count() == 1
+
+
+def test_initial_time_covers_forcing_period(page: Page, run_js: RunJS) -> None:
+    period = run_js("() => 1000 * FORCING_PERIOD / GRID.frequency")  # in ms
+    assert float(page.locator("#start-time").get_attribute("max")) == pytest.approx(period)
+    trajectories = [
+        compute_trajectory(run_js, 0.1, START, start_time=time) for time in [0.0, pi, 2 * pi]
+    ]
+    for trajectory in trajectories[1:]:
+        np.testing.assert_allclose(trajectory[-1], trajectories[0][-1], atol=1e-5)
+
+
+@pytest.mark.parametrize("ki", ["0", "0.5", "1", "1.5", "2"])
+@pytest.mark.parametrize("kp", ["0.1", "0.266", "0.5"])
+def test_major_grid_lines_have_labels(page: Page, kp: str, ki: str) -> None:
+    page.locator("#kp").fill(kp)
+    page.locator("#ki").fill(ki)
+    major, labels = page.evaluate(
+        """() => {
+            const lines = [...document.querySelectorAll("#portrait line.grid-major")];
+            const texts = [...document.querySelectorAll("#portrait > text")];
+            return [
+                lines.map((line) => [line.getAttribute("y1"), line.getAttribute("y2")])
+                    .filter(([y1, y2]) => y1 === y2).map(([y1]) => Number(y1)),
+                texts.filter((text) => text.getAttribute("x") === "35")
+                    .map((text) => [Number(text.getAttribute("y")), text.textContent]),
+            ];
+        }"""
+    )
+    heights = np.array([height for height, _ in labels])
+    assert all(np.abs(heights - line).min() < 0.01 for line in major)
+    assert np.abs(np.diff(heights)).min() > 18  # no overlaps
+    values = [float(label.replace("−", "-")) for _, label in labels]
+    steps = np.diff(values)
+    assert np.allclose(steps, 0.1) or np.allclose(steps, 0.5)
+
+
+def test_message_appears_without_javascript(
+    browser: Browser, page: Page, url: str
+) -> None:
+    message = "This page doesn’t work without JavaScript!"
+    assert message not in page.locator("body").inner_text()
+    without_javascript = browser.new_page(java_script_enabled=False)
+    without_javascript.goto(url)
+    assert message in without_javascript.locator("body").inner_text()
+    without_javascript.close()
+
+
+def test_page_states_grid_of_model(page: Page, run_js: RunJS) -> None:
+    voltage, frequency = run_js("() => [GRID.voltage, GRID.frequency / (2 * Math.PI)]")
+    text = page.locator(".intro").inner_text().replace("\N{NO-BREAK SPACE}", " ")
+    assert f"{voltage} V peak" in text
+    assert f"{frequency:.0f} Hz" in text
+
+
+def test_latex_becomes_equations(page: Page) -> None:
+    body = page.locator("body")
+    assert body.locator("math").count() > 0
+    assert body.locator("merror, .temml-error").count() == 0
+    assert "\\" not in body.text_content()  # an unknown command would stay as it is
+
+
+def test_notes_appear_in_popup(page: Page) -> None:
+    popup = page.locator("#popup")
+    links = page.locator(".note-link")
+    assert links.count() > 0
+    for link in links.all():
+        note = page.locator(link.get_attribute("href"))  # at the bottom of the page
+        link.click()
+        assert popup.inner_text() == note.inner_text() != ""
+        box = popup.bounding_box()
+        assert box["x"] >= 0
+        assert box["x"] + box["width"] <= page.viewport_size["width"]
+        page.keyboard.press("Escape")
+        assert not popup.is_visible()
+
+
+def test_sliders_update_page(page: Page) -> None:
+    def shown(name: str) -> str:
+        return page.locator(f"#{name}").inner_text()
+
+    names = ["kp-value", "ki-value", "unbalance-value"]
+    assert [shown(name) for name in names] == ["0.3", "10", "5.0%"]
+    table = page.locator(".parameters")
+    assert table.locator("> label, > span:not([id])").all_inner_texts() == [
+        "Proportional gain",
+        "Integral gain",
+        "Unbalance factor",
+        "Damping factor",
+        "Natural frequency",
+        "Bandwidth (−3 dB)",
+    ]
+    group = page.get_by_role("group", name="Parameters")
+    assert group.get_by_role("slider").count() == 3
+    assert group.get_by_role("button").count() == 5  # presets
+    assert page.locator(".initial-time label").inner_text() == "Initial time: 0.0 ms"
+    assert shown("damping") == "0.86 (oscillatory type)"
+    assert shown("natural-frequency") == "9 Hz"
+    assert shown("bandwidth") == "21 Hz"
+    before = page.locator("#portrait").inner_html()
+    page.locator("#ki").fill("0.477")
+    assert shown("ki-value") == "3"
+    assert shown("damping") == "1.56 (overdamped type)"
+    overdamped = page.locator("#portrait").inner_html()
+    assert overdamped != before
+    page.locator("#kp").fill("0.1")
+    assert shown("kp-value") == "0.1"
+    assert shown("damping") == "0.52 (oscillatory type)"
+    assert page.locator("#portrait").inner_html() != overdamped
+
+
+def test_values_match_sliders_after_going_back(page: Page) -> None:
+    """Browsers can restore the sliders of a page without telling the page."""
+    initial = {"kp": "0.3", "ki": "1", "unbalance": "5", "start-time": "0"}
+    for slider, value in {"kp": "0.5", "ki": "2", "unbalance": "20", "start-time": "5"}.items():
+        page.locator(f"#{slider}").fill(value)
+    page.goto("about:blank")
+    page.go_back()
+    page.wait_for_timeout(300)
+    for slider, value in initial.items():
+        assert page.locator(f"#{slider}").input_value() == value
+    assert page.locator("#kp-value").inner_text() == "0.3"
+    assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+
+
+def test_scale_follows_curves(page: Page) -> None:
+    """The initial point and the grid stay at the same zeta, which the axis labels show."""
+
+    def center(selector: str) -> float:
+        box = page.locator(selector).last.bounding_box()
+        return box["y"] + box["height"] / 2
+
+    heights = []
+    for logarithm in ["0.5", "1.061", "1.3"]:
+        page.locator("#ki").fill(logarithm)
+        zero = center("#portrait text:text-is('0')")
+        unit = 5 * (zero - center("#portrait text:text-is('0.2')"))
+        assert zero - start_center(page)[1] == pytest.approx(0.2 * unit, abs=1)
+        lines = page.locator("#portrait line.grid-minor, #portrait line.grid-major")
+        horizontal = [
+            box["y"]
+            for box in (line.bounding_box() for line in lines.all())
+            if box["width"] > box["height"]
+        ]
+        np.testing.assert_allclose(np.diff(sorted(horizontal)), unit / 10, atol=1)
+        heights.append(unit)
+    assert heights == sorted(heights, reverse=True)
+    assert heights[0] > 1.2 * heights[-1]
+
+
+def test_scale_is_fixed_while_dragging_then_pushes_start(page: Page) -> None:
+    def labels() -> list[str]:
+        texts = page.locator("#portrait > text")
+        return texts.evaluate_all("(texts) => texts.map((text) => text.outerHTML)")
+
+    x, y = start_center(page)
+    before = labels()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 5000)  # to the top edge
+    assert labels() == before
+    page.mouse.up()
+
+    def height_in_frame() -> float:
+        return start_center(page)[1] - page.locator("#portrait > .frame").bounding_box()["y"]
+
+    page.locator("#ki").fill("0.1")  # the curves shrink, the point stays on the edge
+    assert height_in_frame() == pytest.approx(0, abs=1)
+    curve = page.locator("#portrait .slip-line:not(.arrow)").first.bounding_box()
+    frame = page.locator("#portrait > .frame").bounding_box()
+    assert curve["y"] - frame["y"] < 0.1 * frame["height"]  # zoomed in fully
+    page.locator("#ki").fill("1.5")  # the point keeps its new coordinates
+    assert height_in_frame() > 20
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 0.5, "ki": 100}])
 @pytest.mark.parametrize("kappa", [0.0, 0.1, 0.2, 0.3])
-def test_curves_fit_plot(run_js: RunJS, kappa: float) -> None:
-    portrait = compute_portrait(run_js, kappa)
-    y_lim = run_js("() => Y_LIM")
+def test_curves_fit_plot(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    portrait = compute_portrait(run_js, kappa, gains)
+    y_lim = run_js(
+        "([kappa, gains]) => verticalLimit(computePortrait({ ...PLL, ...gains }, kappa))",
+        [kappa, gains],
+    )
     for name in ["slipUpper", "slipLower", "lockinUpper", "lockinLower"]:
         assert np.abs(np.array(portrait[name]["points"])[:, 1]).max() < y_lim
+
+
+@pytest.mark.parametrize("slider", ["kp", "ki", "unbalance", "start-time"])
+def test_ticks_match_slider(page: Page, slider: str) -> None:
+    """The thumb set to the value of a labeled tick is above this tick."""
+    logarithmic = slider == "ki"
+    ticks = page.locator(f"#{slider} + .ticks span:not(:empty)").all()
+    control = page.locator(f"#{slider}")
+    track = control.bounding_box()
+    low, high = (float(control.get_attribute(name)) for name in ["min", "max"])
+    for tick in ticks:
+        value = float(tick.inner_text().rstrip("% ms"))
+        control.fill(f"{np.log10(value) if logarithmic else value:.3f}")
+        assert float(page.locator(f"#{slider}-value").inner_text().rstrip("% ms")) == value
+        share = (float(control.input_value()) - low) / (high - low)
+        box = tick.bounding_box()
+        assert box["x"] + box["width"] / 2 == pytest.approx(
+            track["x"] + 8 + share * (track["width"] - 16), abs=0.5
+        )
+    assert float(ticks[0].inner_text().rstrip("% ms")) == pytest.approx(
+        10**low if logarithmic else low, rel=0.001
+    )
+    assert float(ticks[-1].inner_text().rstrip("% ms")) == pytest.approx(
+        10**high if logarithmic else high, rel=0.001
+    )
 
 
 def test_separatrix_arrows_converge(page: Page) -> None:
@@ -536,14 +993,14 @@ def test_separatrix_arrows_converge(page: Page) -> None:
         return np.array(sorted([float(number) for number in row] for row in rows))
 
     balanced = arrows("lockin-line", "0")
-    assert len(balanced) >= 4
+    assert len(balanced) == 4
     for cls in ["slip-line", "lockin-line"]:
         np.testing.assert_allclose(arrows(cls, "0.1"), balanced, atol=2)
 
 
 @pytest.mark.parametrize("zeta", [-1.8, 0.8, 2.2])
 def test_trajectory_arrow_moves_smoothly(run_js: RunJS, zeta: float) -> None:
-    """The only arrow keeps its distance and does not jump when the starting point moves."""
+    """The only arrow keeps its distance and does not jump when the initial point moves."""
     arrows = np.array(
         run_js(
             """(zeta) => {
@@ -553,32 +1010,164 @@ def test_trajectory_arrow_moves_smoothly(run_js: RunJS, zeta: float) -> None:
                     const start = [-2 + 0.005 * i, zeta];
                     const pen = render(portrait, oscillation, computeTrajectory(PLL, 0.1, start));
                     const arrows = document.querySelectorAll("#portrait .trajectory.arrow");
-                    if (arrows.length !== 3) throw new Error("expected one arrow per period");
-                    const { e, f, a, b } = arrows[1].transform.baseVal.consolidate().matrix;
+                    if (arrows.length !== 1) throw new Error("expected one arrow");
+                    const { e, f, a, b } = arrows[0].transform.baseVal.consolidate().matrix;
                     return [e - pen.toX(start[0]), f - pen.toY(start[1]), Math.atan2(b, a)];
                 });
             }""",
             zeta,
         )
     )
-    np.testing.assert_allclose(np.hypot(arrows[:, 0], arrows[:, 1]), 80, atol=0.5)
+    distances = np.hypot(arrows[:, 0], arrows[:, 1])
+    assert np.all((distances > 30) & (distances < 40.1))  # 40 along the curve
     steps = np.abs(np.diff(arrows, axis=0))
     assert np.all(steps[:, :2] < 1)  # SVG units, the start moves by 0.36
     assert np.all(steps[:, 2] < np.radians(1))
 
 
-def test_dragging_starting_point_updates_plot(page: Page) -> None:
+@pytest.mark.parametrize("start", [(0.4 * pi, 0.3), (-0.4 * pi, -0.3), (2.0, 0.1)])
+@pytest.mark.parametrize("kappa", [0.1, 0.2, 0.3])
+@pytest.mark.parametrize("gains", [{"kp": 0.05, "ki": 56.9}, REALISTIC, SLOW])
+def test_trajectory_arrow_points_along_curve(
+    run_js: RunJS, gains: Gains, kappa: float, start: State
+) -> None:
+    arrow, curve = run_js(
+        """([gains, kappa, start]) => {
+            const pll = { ...PLL, ...gains };
+            const trajectory = computeTrajectory(pll, kappa, start);
+            const pen = render(computePortrait(pll, kappa), computeOscillation(pll, kappa), trajectory);
+            const arrow = document.querySelector("#portrait .trajectory.arrow");
+            const { a, b, e, f } = arrow.transform.baseVal.consolidate().matrix;
+            return [[a, b, e, f], trajectory.slice(0, 400).map(([b, z]) => [pen.toX(b), pen.toY(z)])];
+        }""",
+        [gains, kappa, start],
+    )
+    points = np.array(curve)
+    steps = np.diff(points, axis=0)
+    lengths = np.hypot(steps[:, 0], steps[:, 1])
+    i = np.searchsorted(np.cumsum(lengths), 40)
+    tangent = steps[i] / lengths[i]
+    assert np.dot(tangent, arrow[:2]) > np.cos(np.radians(30))
+    assert np.hypot(*(points[i] - arrow[2:])) < lengths[i] + 0.01
+
+
+def test_dragging_does_not_select_text(page: Page) -> None:
+    page.set_viewport_size({"width": 1000, "height": 2400})  # shows the whole plot
+
+    def drag(dx: float, dy: float) -> str:
+        x, y = start_center(page)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=10)
+        selected = page.evaluate("getSelection().toString().trim()")
+        page.mouse.up()
+        return selected
+
+    assert [drag(60, 40), drag(-30, -150), drag(100, 300), drag(0, -600)] == [""] * 4
+
+
+@pytest.mark.parametrize(
+    ("preset", "damping_type", "separatrices"),
+    [("a", "oscillatory", 2), ("b", "oscillatory", 1), ("c", "overdamped", 2), ("d", "overdamped", 1)],
+)
+def test_presets_replicate_paper(
+    page: Page, preset: str, damping_type: str, separatrices: int
+) -> None:
+    page.locator(".presets").get_by_role("button", name=preset, exact=True).click()
+    assert f"({damping_type} type)" in page.locator("#damping").inner_text()
+    solid = page.locator("#portrait .lockin-line:not(.arrow):not(.dotted)")
+    assert solid.count() == separatrices
+    assert page.locator("#portrait .lockin-fill").count() == 1
+    assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
+
+
+def test_presets_reset_start(page: Page) -> None:
+    def click(preset: str) -> None:
+        page.locator(f".presets button[value=\"{preset}\"]").click()
+
+    def start_position() -> list[float]:
+        return page.evaluate(
+            """() => {
+                const { e, f } = document.getElementById("start").transform.baseVal.consolidate().matrix;
+                return [e, f];
+            }"""
+        )
+
+    click("a")
+    default = start_position()
+    page.locator("#start-time").fill("5")
+    page.locator("#play").click()
+    click("b'")
+    assert page.locator("#play").get_attribute("aria-label") == "Play"  # paused
+    assert page.locator("#start-time").input_value() == "0"
+    assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+    assert page.locator("#kp-value").inner_text() == "0.5"
+    assert page.locator("#ki-value").inner_text() == "100"
+    assert page.locator("#unbalance-value").inner_text() == "15.0%"
+    assert start_position() != pytest.approx(default, abs=10)
+    # The outcome replaces the hint only after the user has dragged the point
+    assert page.locator("#hint").is_visible()
+    assert page.locator("#outcome").text_content() == ""
+    for preset in "abcd":
+        click("b'")
+        page.locator("#start-time").fill("5")
+        click(preset)
+        assert page.locator("#start-time").input_value() == "0"
+        assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+        assert start_position()[0] == pytest.approx(default[0])
+    click("a")
+    assert start_position() == pytest.approx(default)
+
+
+def test_pll_can_follow_negative_sequence(run_js: RunJS) -> None:
+    """Preset b' starts on a periodic solution where the PLL slips once every forcing period."""
+    states = np.array(
+        run_js(
+            """() => {
+                const system = forcedSystem(coefficients({ ...GRID, kp: 0.5, ki: 100 }), 0.15);
+                const states = [[0.3144 * Math.PI, -2.0906]];
+                for (let i = 0; i < 400; i++) states.push(integrate(system, states.at(-1), FORCING_PERIOD).at(-1));
+                return states;
+            }"""
+        )
+    )
+    np.testing.assert_allclose(np.diff(states[:, 0]), -2 * pi, atol=1e-3)
+    np.testing.assert_allclose(states[:, 1], -2.0906, atol=1e-3)
+
+
+def test_preset_hints_appear_at_once(page: Page) -> None:
+    def hints() -> list[str]:
+        buttons = page.locator(".presets button")
+        return buttons.evaluate_all(
+            "(buttons) => buttons.map((button) => getComputedStyle(button, '::after').content)"
+        )
+
+    assert hints() == ["none"] * 5
+    page.locator(".presets button").nth(3).hover()
+    shown = hints()
+    assert shown[3] == '"Overdamped type, two separatrices bound the lock-in domain"'
+    assert shown[:3] + shown[4:] == ["none"] * 4
+    page.mouse.move(0, 0)
+    assert hints() == ["none"] * 5
+
+
+def test_table_lines_are_evenly_spaced(page: Page) -> None:
+    names = page.locator(".parameters > label, .parameters > span:not([id])").all()
+    steps = np.diff([name.bounding_box()["y"] for name in names])
+    assert len(steps) == 5
+    np.testing.assert_allclose(steps[:3], steps[0], atol=0.5)  # after the sliders
+    np.testing.assert_allclose(steps[3:], steps[-1], atol=0.5)
+    assert steps[-1] < 0.6 * steps[0]
+
+
+def test_dragging_initial_point_updates_plot(page: Page) -> None:
     def curves() -> list[str]:
         paths = page.locator("path.trajectory:not(.arrow)")
         return paths.evaluate_all("(paths) => paths.map((path) => path.outerHTML)")
 
-    def handle_center() -> tuple[float, float]:
-        box = page.locator("#start > circle").last.bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-
     outcome = page.locator("#outcome text")
     hint = page.locator("#hint")
-    x, y = handle_center()
+    x, y = start_center(page)
     before = curves()
     page.mouse.move(x, y)
     page.mouse.down()
@@ -588,7 +1177,7 @@ def test_dragging_starting_point_updates_plot(page: Page) -> None:
     page.mouse.move(x + 8, y - 5)  # grabbed off center
     page.mouse.down()
     page.mouse.move(x + 68, y + 35)
-    assert handle_center() == pytest.approx((x + 60, y + 40), abs=1)
+    assert start_center(page) == pytest.approx((x + 60, y + 40), abs=1)
     assert hint.count() == 0
     assert outcome.text_content() == "locked in"
     during = curves()  # the mouse button is still down
@@ -597,7 +1186,7 @@ def test_dragging_starting_point_updates_plot(page: Page) -> None:
     assert outcome.text_content() == "slips a lot"
 
     page.mouse.move(x + 5000, y)  # stays in the plot
-    assert handle_center()[0] < page.locator("#plot").bounding_box()["width"] + x
+    assert start_center(page)[0] < page.locator("#plot").bounding_box()["width"] + x
     page.mouse.move(x + 68, y + 35)
     page.mouse.up()
     page.mouse.move(x, y)
