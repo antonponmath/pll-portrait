@@ -167,7 +167,7 @@ def compute_oscillation(
 
 
 def start_center(page: Page) -> tuple[float, float]:
-    """Center of the starting point in the window."""
+    """Center of the initial point in the window."""
     box = page.locator("#start > circle").last.bounding_box()
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
@@ -580,7 +580,7 @@ def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     assert count == 101
 
 
-# ---------- Starting point of the trajectory ----------
+# ---------- Initial point of the trajectory ----------
 
 
 def test_slipping_trajectory_is_split_into_periods(run_js: RunJS) -> None:
@@ -728,7 +728,7 @@ def test_outcome_is_opposite_to_trajectory(
     assert handle_y + bottom <= frame[3]
 
 
-def test_starting_time_changes_only_trajectory(page: Page) -> None:
+def test_initial_time_changes_only_trajectory(page: Page) -> None:
     def drawn(selector: str) -> list[str]:
         shapes = page.locator(f"#portrait {selector}")
         return shapes.evaluate_all("(shapes) => shapes.map((shape) => shape.outerHTML)")
@@ -744,7 +744,7 @@ def test_starting_time_changes_only_trajectory(page: Page) -> None:
     assert drawn(others) == rest
 
 
-def test_play_cycles_starting_time(page: Page) -> None:
+def test_play_cycles_initial_time(page: Page) -> None:
     def shown_time() -> float:
         return float(page.locator("#start-time-value").inner_text().removesuffix(" ms"))
 
@@ -772,7 +772,7 @@ def test_play_cycles_starting_time(page: Page) -> None:
     assert page.get_by_role("button", name="Play").count() == 1
 
 
-def test_starting_time_covers_forcing_period(page: Page, run_js: RunJS) -> None:
+def test_initial_time_covers_forcing_period(page: Page, run_js: RunJS) -> None:
     period = run_js("() => 1000 * FORCING_PERIOD / GRID.frequency")  # in ms
     assert float(page.locator("#start-time").get_attribute("max")) == pytest.approx(period)
     trajectories = [
@@ -826,7 +826,7 @@ def test_sliders_update_page(page: Page) -> None:
     assert group.get_by_role("slider").count() == 3
     assert group.get_by_role("button").count() == 4  # presets
     assert page.locator("p").inner_text() == "Peak nominal voltage 325 V"
-    assert page.locator(".starting-time label").inner_text() == "Starting time: 0.0 ms"
+    assert page.locator(".initial-time label").inner_text() == "Initial time: 0.0 ms"
     assert shown("damping") == "0.86 (oscillatory type)"
     assert shown("natural-frequency") == "9 Hz"
     assert shown("bandwidth") == "21 Hz"
@@ -857,7 +857,7 @@ def test_values_match_sliders_after_going_back(page: Page) -> None:
 
 
 def test_scale_follows_curves(page: Page) -> None:
-    """The starting point and the grid stay at the same zeta, which the axis labels show."""
+    """The initial point and the grid stay at the same zeta, which the axis labels show."""
 
     def center(selector: str) -> float:
         box = page.locator(selector).last.bounding_box()
@@ -961,7 +961,7 @@ def test_separatrix_arrows_converge(page: Page) -> None:
 
 @pytest.mark.parametrize("zeta", [-1.8, 0.8, 2.2])
 def test_trajectory_arrow_moves_smoothly(run_js: RunJS, zeta: float) -> None:
-    """The only arrow keeps its distance and does not jump when the starting point moves."""
+    """The only arrow keeps its distance and does not jump when the initial point moves."""
     arrows = np.array(
         run_js(
             """(zeta) => {
@@ -1067,7 +1067,7 @@ def test_table_lines_are_evenly_spaced(page: Page) -> None:
     assert steps[-1] < 0.6 * steps[0]
 
 
-def test_dragging_starting_point_updates_plot(page: Page) -> None:
+def test_dragging_initial_point_updates_plot(page: Page) -> None:
     def curves() -> list[str]:
         paths = page.locator("path.trajectory:not(.arrow)")
         return paths.evaluate_all("(paths) => paths.map((path) => path.outerHTML)")

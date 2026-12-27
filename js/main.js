@@ -14,7 +14,7 @@ const startTimeSlider = document.getElementById("start-time");
 const playButton = document.getElementById("play");
 
 const MAX_START_TIME = Number(startTimeSlider.max); // in ms, one forcing period: later the trajectories repeat
-const PLAY_SPEED = 4; // ms of the starting time per second
+const PLAY_SPEED = 4; // ms of the initial time per second
 
 // Similar to Fig. 4a-d in the paper, with rounded gains. There, kp is 0.483, ki is 182 in a, b and 12.1 in c, d.
 const PRESETS = {
@@ -24,7 +24,7 @@ const PRESETS = {
   d: { kp: 0.5, ki: 10, percent: 15 },
 };
 
-let start = [-2, 0.2]; // starting point (β, ζ) of the trajectory
+let start = [-2, 0.2]; // initial point (β, ζ) of the trajectory
 let startWasMoved = false;
 let startTime = 0; // of the trajectory, in ms
 let animation = null; // request of the next frame while playing
@@ -32,9 +32,9 @@ let pll; // gains and grid
 let kappa; // unbalance factor
 let portrait;
 let oscillation;
-let yLim; // range of ζ in the plot, does not change while the starting point is dragged
+let yLim; // range of ζ in the plot, does not change while the initial point is dragged
 let pen; // of the last drawing
-let grabOffset; // from the pointer to the starting point, in SVG units
+let grabOffset; // from the pointer to the initial point, in SVG units
 
 const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
 const show = (id, text) => { document.getElementById(id).textContent = text; };
@@ -49,7 +49,7 @@ function updateParameters() {
   portrait = computePortrait(pll, kappa);
   oscillation = computeOscillation(pll, kappa);
   yLim = verticalLimit(portrait);
-  start = [start[0], clamp(start[1], yLim)]; // the edge of the plot pushes the starting point
+  start = [start[0], clamp(start[1], yLim)]; // the edge of the plot pushes the initial point
   updateTrajectory();
 }
 
@@ -80,7 +80,7 @@ function updateTrajectory() {
   if (startWasMoved) outcome.innerHTML = drawOutcome(pen, trajectory, countSlips(trajectory));
 }
 
-// Cycles the starting time until paused
+// Cycles the initial time until paused
 function play() {
   let last = performance.now();
   const step = (now) => {

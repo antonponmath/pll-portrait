@@ -14,7 +14,7 @@ h1 { font-size: 1.4rem; margin-bottom: 0.75rem; }
 p { margin: 0 0 0.75rem; }
 fieldset { min-width: 0; margin: 0 0 1rem; padding: 0.5rem 1rem 0.75rem; border: 1px solid var(--border); border-radius: 4px; }
 legend { padding: 0 0.4rem; margin-left: -0.4rem; font-weight: bold; }
-.parameters, .starting-time { line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+.parameters, .initial-time { line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 /* The fixed widths of the values keep the sliders in place */
 .parameters { display: grid; grid-template-columns: max-content 3.5rem 1fr; gap: 0.4rem 1rem; margin-bottom: 1rem; }
 .parameters .wide { grid-column: 2 / -1; }
@@ -32,11 +32,11 @@ button:hover { background: #ddd; }
   font-size: 0.85rem; text-align: left; background: #fff; border: 1px solid #000; border-radius: 4px;
   box-shadow: 1.5px 2.5px 5px rgb(0 0 0 / 35%); pointer-events: none;
 }
-.starting-time { display: flex; gap: 1rem; margin-top: 0.75rem; }
-.starting-time label { white-space: nowrap; }
+.initial-time { display: flex; gap: 1rem; margin-top: 0.75rem; }
+.initial-time label { white-space: nowrap; }
 /* Safari misplaces the value without the vertical alignment, because it is empty at first */
-.starting-time output { display: inline-block; width: 3.5rem; vertical-align: top; }
-.starting-time .slider { flex: 1; }
+.initial-time output { display: inline-block; width: 3.5rem; vertical-align: top; }
+.initial-time .slider { flex: 1; }
 #play { width: 2.5rem; height: 2rem; margin-top: -0.375rem; padding: 0; } /* centered on the slider */
 #play svg { width: 1rem; margin: auto; fill: var(--accent); }
 #play:not(.playing) .pause-icon, #play.playing .play-icon { display: none; }

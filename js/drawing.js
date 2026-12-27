@@ -14,7 +14,7 @@ const ARROWHEAD = "M8,0L-7,5L-3,0L-7,-5Z"; // points to the right, turns around 
 
 // Arrows are placed where a separatrix passes β = ±SEPARATRIX_ARROW...
 const SEPARATRIX_ARROW = 2.6;
-// ...or, on the trajectory, at this length from the starting point, in SVG units
+// ...or, on the trajectory, at this length from the initial point, in SVG units
 const TRAJECTORY_ARROW = 40;
 
 // A separatrix that never leaves the strip spirals. It is drawn until it comes close to a separatrix
@@ -23,7 +23,7 @@ const LAST_PASSAGE_UPPER = 2;
 const LAST_PASSAGE_LOWER = 3;
 
 const SADDLE_RADIUS = 5; // in SVG units
-const START_COPY_RADIUS = 3.5; // of the starting point on the neighboring periods
+const START_COPY_RADIUS = 3.5; // of the initial point on the neighboring periods
 
 const GRID_STEP_BETA = Math.PI / 5;
 const GRID_STEP_ZETA = 0.1;
@@ -40,7 +40,7 @@ const LOCKIN_LABEL_DISTANCE = 32; // from the top of the lock-in domain, in SVG 
 const MIN_LABEL_SPACE = 24; // height of a region that has room for a label, in SVG units
 
 // Label with the outcome of the trajectory, in SVG units
-const OUTCOME_DISTANCE = 15; // from the starting point, both horizontally and vertically
+const OUTCOME_DISTANCE = 15; // from the initial point, both horizontally and vertically
 const OUTCOME_CHARACTER = 8; // approximate width
 const OUTCOME_PADDING = 14;
 const OUTCOME_HEIGHT = 26;
@@ -281,8 +281,8 @@ function describeOutcome(slips) {
   return "slips a lot";
 }
 
-// Label next to the starting point, diagonally opposite to where the trajectory goes.
-// The coordinates are relative to the starting point.
+// Label next to the initial point, diagonally opposite to where the trajectory goes.
+// The coordinates are relative to the initial point.
 export function drawOutcome(pen, trajectory, slips) {
   const [b0, z0] = trajectory[0];
   const [b, z] = pointAtDistance(pen, trajectory, OUTCOME_CLEARANCE) ?? trajectory.at(-1);
