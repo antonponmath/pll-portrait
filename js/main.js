@@ -1,6 +1,7 @@
-import { Y_LIM, drawOutcome, render } from "./drawing.js";
+import { drawOutcome, render, verticalLimit } from "./drawing.js";
 import { PLL, characteristics } from "./model.js";
 import { computeOscillation, computePortrait, computeTrajectory, countSlips } from "./portrait.js";
+import { drawTicks } from "./ticks.js";
 
 const plot = document.getElementById("plot");
 const startHandle = document.getElementById("start");
@@ -16,6 +17,7 @@ let pll;
 let kappa;
 let portrait;
 let oscillation;
+let yLim; // range of ζ in the plot, does not change while the starting point is dragged
 let pen; // of the last drawing
 let grabOffset; // from the pointer to the starting point, in SVG units
 
@@ -37,12 +39,13 @@ function updateParameters() {
 
   portrait = computePortrait(pll, kappa);
   oscillation = computeOscillation(pll, kappa);
+  yLim = verticalLimit(portrait, start);
   updateTrajectory();
 }
 
 function updateTrajectory() {
   const trajectory = computeTrajectory(pll, kappa, start, oscillation);
-  pen = render(portrait, oscillation, trajectory);
+  pen = render(portrait, oscillation, trajectory, yLim);
   startHandle.setAttribute("transform", `translate(${pen.toX(start[0])} ${pen.toY(start[1])})`);
   if (startWasMoved) outcome.innerHTML = drawOutcome(pen, trajectory, countSlips(trajectory));
 }
@@ -61,13 +64,16 @@ function drag(event) {
   const { x, y } = pointerPosition(event);
   const [b, z] = pen.fromXY(x + grabOffset[0], y + grabOffset[1]);
   const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
-  start = [clamp(b, Math.PI), clamp(z, Y_LIM)];
+  start = [clamp(b, Math.PI), clamp(z, yLim)];
   startWasMoved = true;
   hint.remove(); // for good
   updateTrajectory();
 }
 
 show("voltage", `${PLL.voltage} V`);
+drawTicks(proportionalGain, { from: 0.2, to: 1.5, step: 0.1, labels: [0.2, 0.5, 1, 1.5] });
+drawTicks(integralGain, { from: 5, to: 400, labels: [5, 10, 20, 50, 100, 200, 400], logarithmic: true });
+drawTicks(unbalance, { from: 0, to: 30, step: 1, labels: [0, 5, 10, 15, 20, 25, 30], unit: "%" });
 for (const slider of [proportionalGain, integralGain, unbalance]) {
   slider.addEventListener("input", updateParameters); // fires during dragging
 }

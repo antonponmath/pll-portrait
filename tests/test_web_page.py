@@ -673,27 +673,84 @@ def test_sliders_update_page(page: Page) -> None:
     assert page.locator("#portrait").inner_html() != overdamped
 
 
-def test_sliders_do_not_move_starting_point(page: Page) -> None:
-    transforms = set()
-    for slider, value in [
-        ("#unbalance", "0"),
-        ("#unbalance", "30"),
-        ("#kp", "0.2"),
-        ("#kp", "1.5"),
-        ("#ki", "0.7"),
-        ("#ki", "2.6"),
-    ]:
-        page.locator(slider).fill(value)
-        transforms.add(page.locator("#start").get_attribute("transform"))
-    assert len(transforms) == 1
+def test_scale_follows_curves(page: Page) -> None:
+    """The starting point and the grid stay at the same zeta, which the axis labels show."""
+
+    def center(selector: str) -> float:
+        box = page.locator(selector).last.bounding_box()
+        return box["y"] + box["height"] / 2
+
+    heights = []
+    for logarithm in ["1", "2.26", "2.6"]:
+        page.locator("#ki").fill(logarithm)
+        zero = center("#portrait text:text-is('0')")
+        unit = zero - center("#portrait text:text-is('1')")
+        assert zero - center("#start > circle") == pytest.approx(0.8 * unit, abs=1)
+        lines = page.locator("#portrait line.grid-minor, #portrait line.grid-major")
+        horizontal = [
+            box["y"]
+            for box in (line.bounding_box() for line in lines.all())
+            if box["width"] > box["height"]
+        ]
+        np.testing.assert_allclose(np.diff(sorted(horizontal)), unit / 2, atol=1)
+        heights.append(unit)
+    assert heights == sorted(heights, reverse=True)
+    assert heights[0] > 1.5 * heights[-1]
 
 
+def test_scale_is_fixed_while_dragging_but_shows_start(page: Page) -> None:
+    def labels() -> list[str]:
+        texts = page.locator("#portrait > text")
+        return texts.evaluate_all("(texts) => texts.map((text) => text.outerHTML)")
+
+    box = page.locator("#start > circle").last.bounding_box()
+    x, y = box["x"] + 7, box["y"] + 7
+    before = labels()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 5000)  # to the top edge
+    assert labels() == before
+    page.mouse.up()
+    page.locator("#ki").fill("0.8")  # the curves shrink, the point has to stay visible
+    handle = page.locator("#start > circle").last.bounding_box()
+    frame = page.locator("#portrait > .frame").bounding_box()
+    assert handle["y"] + handle["height"] / 2 >= frame["y"] - 1
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 1.5, "ki": 400}])
 @pytest.mark.parametrize("kappa", [0.0, 0.1, 0.2, 0.3])
-def test_curves_fit_plot(run_js: RunJS, kappa: float) -> None:
-    portrait = compute_portrait(run_js, kappa)
-    y_lim = run_js("() => Y_LIM")
+def test_curves_fit_plot(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    portrait = compute_portrait(run_js, kappa, gains)
+    y_lim = run_js(
+        "([kappa, gains]) => verticalLimit(computePortrait({ ...PLL, ...gains }, kappa), [0, 0])",
+        [kappa, gains],
+    )
     for name in ["slipUpper", "slipLower", "lockinUpper", "lockinLower"]:
         assert np.abs(np.array(portrait[name]["points"])[:, 1]).max() < y_lim
+
+
+@pytest.mark.parametrize("slider", ["kp", "ki", "unbalance"])
+def test_ticks_match_slider(page: Page, slider: str) -> None:
+    """The thumb set to the value of a labeled tick is above this tick."""
+    ticks = page.locator(f"#{slider} + .ticks span:not(:empty)").all()
+    control = page.locator(f"#{slider}")
+    track = control.bounding_box()
+    low, high = (float(control.get_attribute(name)) for name in ["min", "max"])
+    for tick in ticks:
+        value = float(tick.inner_text().rstrip("%"))
+        control.fill(f"{np.log10(value) if slider == 'ki' else value:.3f}")
+        assert float(page.locator(f"#{slider}-value").inner_text().rstrip("%")) == value
+        share = (float(control.input_value()) - low) / (high - low)
+        box = tick.bounding_box()
+        assert box["x"] + box["width"] / 2 == pytest.approx(
+            track["x"] + 8 + share * (track["width"] - 16), abs=0.5
+        )
+    assert float(ticks[0].inner_text().rstrip("%")) == pytest.approx(
+        10**low if slider == "ki" else low, rel=0.001
+    )
+    assert float(ticks[-1].inner_text().rstrip("%")) == pytest.approx(
+        10**high if slider == "ki" else high, rel=0.001
+    )
 
 
 def test_separatrix_arrows_converge(page: Page) -> None:

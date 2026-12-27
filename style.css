@@ -11,7 +11,12 @@ p { margin: 0 0 0.75rem; }
 }
 label { display: flex; justify-content: space-between; align-items: baseline; }
 output { font-variant-numeric: tabular-nums; }
-input { width: 100%; margin: 0.5rem 0 1rem; accent-color: #555; }
+input { width: 100%; margin: 0.5rem 0 0; accent-color: #555; }
+/* The ticks span the way of the thumb's center, which is about 16px wide in all browsers */
+.ticks { position: relative; height: 1.4rem; margin: 0 8px 0.6rem; font-size: 0.75rem; line-height: 1; color: #555; }
+.ticks span { position: absolute; left: calc(100% * var(--share)); padding-top: 8px; transform: translateX(-50%); }
+.ticks span::before { content: ""; position: absolute; top: 0; left: 50%; height: 3px; border-left: 1px solid #999; }
+.ticks span:not(:empty)::before { height: 6px; border-color: #555; }
 svg { display: block; width: 100%; height: auto; overflow: visible; }
 .background { fill: #f1f1f1; }
 .grid-minor { stroke: #222; stroke-opacity: 0.08; }
