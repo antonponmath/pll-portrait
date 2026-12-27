@@ -1,7 +1,7 @@
 // ---------- Parameters ----------
 
 export const GRID = {
-  voltage: 325, // nominal voltage amplitude V, the peak of 230 V RMS
+  voltage: 325, // nominal voltage amplitude V, the peak of 230 V RMS, also written in index.html
   frequency: 2 * Math.PI * 50, // in rad/s
 };
 

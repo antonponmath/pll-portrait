@@ -140,7 +140,6 @@ function drag(event) {
   updateTrajectory();
 }
 
-show("voltage", `${GRID.voltage} V`);
 drawTicks(proportionalGain, { step: 0.02, labels: [0.1, 0.2, 0.3, 0.4, 0.5] });
 drawTicks(integralGain, { labels: [1, 2, 5, 10, 20, 50, 100], logarithmic: true });
 drawTicks(unbalance, { step: 1, labels: [0, 5, 10, 15, 20], unit: "%" });

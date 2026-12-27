@@ -63,7 +63,7 @@ def browser() -> Iterator[Browser]:
 
 @pytest.fixture
 def page(browser: Browser, url: str) -> Iterator[Page]:
-    page = browser.new_page()
+    page = browser.new_page(viewport={"width": 1280, "height": 2400})  # the whole page is visible
     page.goto(url)
     yield page
     page.close()
@@ -807,12 +807,52 @@ def test_major_grid_lines_have_labels(page: Page, kp: str, ki: str) -> None:
     assert np.allclose(steps, 0.1) or np.allclose(steps, 0.5)
 
 
+def test_message_appears_without_javascript(
+    browser: Browser, page: Page, url: str
+) -> None:
+    message = "This page doesn’t work without JavaScript!"
+    assert message not in page.locator("body").inner_text()
+    without_javascript = browser.new_page(java_script_enabled=False)
+    without_javascript.goto(url)
+    assert message in without_javascript.locator("body").inner_text()
+    without_javascript.close()
+
+
+def test_page_states_grid_of_model(page: Page, run_js: RunJS) -> None:
+    voltage, frequency = run_js("() => [GRID.voltage, GRID.frequency / (2 * Math.PI)]")
+    text = page.locator(".intro").inner_text().replace("\N{NO-BREAK SPACE}", " ")
+    assert f"{voltage} V peak" in text
+    assert f"{frequency:.0f} Hz" in text
+
+
+def test_latex_becomes_equations(page: Page) -> None:
+    body = page.locator("body")
+    assert body.locator("math").count() > 0
+    assert body.locator("merror, .temml-error").count() == 0
+    assert "\\" not in body.text_content()  # an unknown command would stay as it is
+
+
+def test_notes_appear_in_popup(page: Page) -> None:
+    popup = page.locator("#popup")
+    links = page.locator(".note-link")
+    assert links.count() > 0
+    for link in links.all():
+        note = page.locator(link.get_attribute("href"))  # at the bottom of the page
+        link.click()
+        assert popup.inner_text() == note.inner_text() != ""
+        box = popup.bounding_box()
+        assert box["x"] >= 0
+        assert box["x"] + box["width"] <= page.viewport_size["width"]
+        page.keyboard.press("Escape")
+        assert not popup.is_visible()
+
+
 def test_sliders_update_page(page: Page) -> None:
     def shown(name: str) -> str:
         return page.locator(f"#{name}").inner_text()
 
-    names = ["kp-value", "ki-value", "unbalance-value", "voltage"]
-    assert [shown(name) for name in names] == ["0.3", "10", "5.0%", "325 V"]
+    names = ["kp-value", "ki-value", "unbalance-value"]
+    assert [shown(name) for name in names] == ["0.3", "10", "5.0%"]
     table = page.locator(".parameters")
     assert table.locator("> label, > span:not([id])").all_inner_texts() == [
         "Proportional gain",
@@ -825,7 +865,6 @@ def test_sliders_update_page(page: Page) -> None:
     group = page.get_by_role("group", name="Parameters")
     assert group.get_by_role("slider").count() == 3
     assert group.get_by_role("button").count() == 5  # presets
-    assert page.locator("p").inner_text() == "Peak nominal voltage 325 V"
     assert page.locator(".initial-time label").inner_text() == "Initial time: 0.0 ms"
     assert shown("damping") == "0.86 (oscillatory type)"
     assert shown("natural-frequency") == "9 Hz"
@@ -1013,7 +1052,7 @@ def test_trajectory_arrow_points_along_curve(
 
 
 def test_dragging_does_not_select_text(page: Page) -> None:
-    page.set_viewport_size({"width": 1000, "height": 1200})  # shows the whole plot
+    page.set_viewport_size({"width": 1000, "height": 2400})  # shows the whole plot
 
     def drag(dx: float, dy: float) -> str:
         x, y = start_center(page)
