@@ -23,5 +23,9 @@ uv run playwright install chromium  # only once
 uv run pytest
 ```
 
+## License
+
+[MIT](LICENSE), except for the files in [lib](lib), which have their own licenses: [Temml](https://temml.org) and [Octicons](https://github.com/primer/octicons) (MIT), and the font [Latin Modern Math](https://ctan.org/pkg/lm-math) (GUST Font License).
+
 ---
 <a id="1">[1]</a> A.&nbsp;Ponomarev, V.&nbsp;Hagenmeyer, L.&nbsp;Gröll. *Nonlinear analysis of the synchronous reference frame phase-locked loop under unbalanced grid voltage*. Nonlinear Dynamics **112**: 9225–9243. 2024. [At publisher](https://doi.org/10.1007/s11071-024-09532-9). [At TechRxiv](https://doi.org/10.36227/techrxiv.24433444.v3).

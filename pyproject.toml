@@ -3,6 +3,7 @@ name = "pll-portrait"
 version = "0.1.0"
 description = "Interactive phase portrait of the SRF-PLL under unbalanced voltage"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "antonponmath", email = "48967349+antonponmath@users.noreply.github.com" }
 ]
