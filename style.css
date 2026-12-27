@@ -34,7 +34,8 @@ button:hover { background: #ddd; }
 }
 .starting-time { display: flex; gap: 1rem; margin-top: 0.75rem; }
 .starting-time label { white-space: nowrap; }
-.starting-time output { display: inline-block; width: 3.5rem; }
+/* Safari misplaces the value without the vertical alignment, because it is empty at first */
+.starting-time output { display: inline-block; width: 3.5rem; vertical-align: top; }
 .starting-time .slider { flex: 1; }
 #play { width: 2.5rem; height: 2rem; margin-top: -0.375rem; padding: 0; } /* centered on the slider */
 #play svg { width: 1rem; margin: auto; fill: var(--accent); }
