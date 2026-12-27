@@ -802,6 +802,9 @@ def test_sliders_update_page(page: Page) -> None:
         "Natural frequency",
         "Bandwidth (−3 dB)",
     ]
+    group = page.get_by_role("group", name="Parameters")
+    assert group.get_by_role("slider").count() == 3
+    assert group.get_by_role("button").count() == 4  # presets
     assert page.locator("p").inner_text() == "Peak nominal voltage 325 V"
     assert page.locator(".starting-time label").inner_text() == "Starting time: 0.0 ms"
     assert shown("damping") == "0.86 (oscillatory type)"

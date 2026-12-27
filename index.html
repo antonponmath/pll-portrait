@@ -12,31 +12,33 @@
 
 <p>Peak nominal voltage <span id="voltage"></span></p>
 
-<div class="parameters">
-  <label for="kp">Proportional gain</label>
-  <output id="kp-value" for="kp"></output>
-  <div class="slider"><input id="kp" type="range" min="0.1" max="0.5" step="0.001" value="0.3"></div>
-  <label for="ki">Integral gain</label>
-  <output id="ki-value" for="ki"></output>
-  <div class="slider"><input id="ki" type="range" min="0" max="2" step="0.001" value="1"></div>
-  <label for="unbalance">Unbalance factor</label>
-  <output id="unbalance-value" for="unbalance"></output>
-  <div class="slider"><input id="unbalance" type="range" min="0" max="20" step="0.1" value="5"></div>
-  <span>Damping factor</span>
-  <span id="damping" class="wide"></span>
-  <span>Natural frequency</span>
-  <span id="natural-frequency" class="wide"></span>
-  <span>Bandwidth (−3 dB)</span>
-  <span id="bandwidth" class="wide"></span>
-</div>
-
-<div class="presets">
-  <span>Presets:</span>
-  <button type="button" value="a" title="Oscillatory type, two separatrices bound the lock-in domain">a</button>
-  <button type="button" value="b" title="Oscillatory type, one separatrix bounds the lock-in domain">b</button>
-  <button type="button" value="c" title="Overdamped type, two separatrices bound the lock-in domain">c</button>
-  <button type="button" value="d" title="Overdamped type, one separatrix bounds the lock-in domain">d</button>
-</div>
+<fieldset>
+  <legend>Parameters</legend>
+  <div class="parameters">
+    <label for="kp">Proportional gain</label>
+    <output id="kp-value" for="kp"></output>
+    <div class="slider"><input id="kp" type="range" min="0.1" max="0.5" step="0.001" value="0.3"></div>
+    <label for="ki">Integral gain</label>
+    <output id="ki-value" for="ki"></output>
+    <div class="slider"><input id="ki" type="range" min="0" max="2" step="0.001" value="1"></div>
+    <label for="unbalance">Unbalance factor</label>
+    <output id="unbalance-value" for="unbalance"></output>
+    <div class="slider"><input id="unbalance" type="range" min="0" max="20" step="0.1" value="5"></div>
+    <span>Damping factor</span>
+    <span id="damping" class="wide"></span>
+    <span>Natural frequency</span>
+    <span id="natural-frequency" class="wide"></span>
+    <span>Bandwidth (−3 dB)</span>
+    <span id="bandwidth" class="wide"></span>
+  </div>
+  <div class="presets">
+    <span>Presets:</span>
+    <button type="button" value="a" title="Oscillatory type, two separatrices bound the lock-in domain">a</button>
+    <button type="button" value="b" title="Oscillatory type, one separatrix bounds the lock-in domain">b</button>
+    <button type="button" value="c" title="Overdamped type, two separatrices bound the lock-in domain">c</button>
+    <button type="button" value="d" title="Overdamped type, one separatrix bounds the lock-in domain">d</button>
+  </div>
+</fieldset>
 
 <svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta">
   <g id="portrait"></g>
