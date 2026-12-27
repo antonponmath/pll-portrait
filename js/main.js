@@ -49,8 +49,9 @@ function updateParameters() {
   integralGain.setAttribute("aria-valuetext", ki);
   show("unbalance-value", `${(100 * kappa).toFixed(1)}%`);
 
-  const { damping, bandwidth, type } = characteristics(pll, kappa);
+  const { damping, naturalFrequency, bandwidth, type } = characteristics(pll, kappa);
   show("damping", `${damping.toFixed(2)} (${type} type)`);
+  show("natural-frequency", `${naturalFrequency.toFixed(0)} Hz`);
   show("bandwidth", `${bandwidth.toFixed(0)} Hz`);
 
   portrait = computePortrait(pll, kappa);

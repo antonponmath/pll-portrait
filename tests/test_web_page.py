@@ -28,7 +28,7 @@ Gains = dict[str, float]
 OSCILLATORY: Gains = {}  # the tuning in PLL, Fig. 4a-b
 OVERDAMPED: Gains = {"kp": 0.483, "ki": 12.14}  # Fig. 4c-d
 SLOW: Gains = {"kp": 0.5, "ki": 1}  # the most overdamped within the sliders
-REALISTIC: Gains = {"kp": 0.266, "ki": 11.5}  # where the sliders start, 20 Hz
+REALISTIC: Gains = {"kp": 0.3, "ki": 10}  # where the sliders start
 KAPPAS = [0.0, 0.05, 0.1, 0.15, 0.3]
 PHASES = [-2.5, -1.0, 1.0, 2.5]
 ZETAS = np.linspace(-3.0, 5.0, 33).tolist()  # covers all branches of G
@@ -396,6 +396,7 @@ def test_characteristics(run_js: RunJS, gains: Gains) -> None:
     # The poles of the closed loop are -damping * w +- w * sqrt(damping^2 - 1)
     poles = np.roots([1, K1, K2])
     natural_frequency = sqrt(abs(np.prod(poles)))
+    assert actual["naturalFrequency"] == pytest.approx(natural_frequency / (2 * pi))
     assert actual["damping"] == pytest.approx(-sum(poles).real / 2 / natural_frequency)
 
     def gain(frequency: float) -> float:
@@ -791,7 +792,7 @@ def test_sliders_update_page(page: Page) -> None:
         return page.locator(f"#{name}").inner_text()
 
     names = ["kp-value", "ki-value", "unbalance-value", "voltage"]
-    assert [shown(name) for name in names] == ["0.266", "11.5", "5.0%", "325 V"]
+    assert [shown(name) for name in names] == ["0.3", "10", "5.0%", "325 V"]
     table = page.locator(".parameters")
     assert table.locator("> label, > span:not([id])").all_inner_texts() == [
         "Peak nominal voltage",
@@ -799,15 +800,17 @@ def test_sliders_update_page(page: Page) -> None:
         "Integral gain",
         "Unbalance factor",
         "Damping factor",
+        "Natural frequency",
         "Bandwidth (−3 dB)",
     ]
     assert page.locator(".starting-time label").inner_text() == "Starting time: 0.0 ms"
-    assert shown("damping") == "0.71 (oscillatory type)"
-    assert shown("bandwidth") == "20 Hz"
+    assert shown("damping") == "0.86 (oscillatory type)"
+    assert shown("natural-frequency") == "9 Hz"
+    assert shown("bandwidth") == "21 Hz"
     before = page.locator("#portrait").inner_html()
     page.locator("#ki").fill("0.477")
     assert shown("ki-value") == "3"
-    assert shown("damping") == "1.38 (overdamped type)"
+    assert shown("damping") == "1.56 (overdamped type)"
     overdamped = page.locator("#portrait").inner_html()
     assert overdamped != before
     page.locator("#kp").fill("0.1")
@@ -1009,7 +1012,7 @@ def test_presets_replicate_paper(
 def test_table_lines_are_equally_spaced(page: Page) -> None:
     names = page.locator(".parameters > label, .parameters > span:not([id]), .presets > span").all()
     tops = [name.bounding_box()["y"] for name in names]
-    assert len(tops) == 7  # with the presets
+    assert len(tops) == 8  # with the presets
     np.testing.assert_allclose(np.diff(tops), tops[1] - tops[0], atol=0.5)
 
 
