@@ -66,8 +66,9 @@ function createPen(yLim) {
     line: (points, cls) => `<path class="${cls}" d="${path(points)}"/>`,
     area: (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`,
     dot: ([b, z], cls, radius) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="${radius}"/>`,
-    // Repeats the content on the neighboring periods of β
-    tile: (content) => [-period, 0, period].map((dx) => `<g transform="translate(${dx} 0)">${content}</g>`).join(""),
+    // Repeats the content on the neighboring periods of β. The copies refer to it by its unique id.
+    tile: (id, content) =>
+      `<g id="${id}">${content}</g><use href="#${id}" x="${-period}"/><use href="#${id}" x="${period}"/>`,
     // Arrowhead at the given point, in the direction from one point to another
     arrow: ([b, z], from, to, cls) => {
       const angle = Math.atan2(toY(to[1]) - toY(from[1]), toX(to[0]) - toX(from[0])) * 180 / Math.PI;
@@ -255,12 +256,12 @@ export function render(portrait, oscillation, trajectory, yLim = verticalLimit(p
     <clipPath id="clip"><rect ${box}/></clipPath>
     <g clip-path="url(#clip)">
       <rect class="background" ${box}/>
-      ${pen.tile(drawRegions(pen, portrait))}
+      ${pen.tile("regions", drawRegions(pen, portrait))}
       ${drawGrid(pen)}
-      ${pen.tile(drawSeparatrices(pen, portrait))}
+      ${pen.tile("separatrices", drawSeparatrices(pen, portrait))}
       ${drawLabels(pen, portrait)}
-      ${pen.tile(drawTrajectory(pen, trajectory))}
-      ${pen.tile(pen.line(oscillation, "oscillation"))}
+      ${pen.tile("trajectory", drawTrajectory(pen, trajectory))}
+      ${pen.tile("oscillation", pen.line(oscillation, "oscillation"))}
       ${drawSaddles(pen, portrait)}
     </g>
     <rect class="frame" ${box}/>

@@ -602,6 +602,19 @@ def test_slipping_trajectory_is_split_into_periods(run_js: RunJS) -> None:
         np.testing.assert_allclose(before[-2:] - after[:2], [[2 * pi, 0]] * 2, atol=1e-9)
 
 
+def test_curves_repeat_on_neighboring_periods(page: Page) -> None:
+    """The copies are 2 pi to the left and right of the originals."""
+    boxes = page.evaluate(
+        """() => ["regions", "separatrices", "trajectory", "oscillation"].map((id) =>
+            [`[id="${id}"]`, `use[href="#${id}"]`].flatMap((selector) =>
+                [...document.querySelectorAll(selector)].map((shape) => shape.getBoundingClientRect().x)))"""
+    )
+    ticks = page.locator("#portrait > text .symbol")  # of the labels at -pi and pi
+    left, right = (tick.bounding_box()["x"] for tick in ticks.all())
+    for original, *copies in boxes:
+        assert copies == pytest.approx([original - (right - left), original + (right - left)], abs=5)
+
+
 def test_coinciding_separatrices_are_drawn_once(page: Page) -> None:
     def count(cls: str) -> int:
         return page.locator(f"#portrait .{cls}").count()
@@ -941,7 +954,7 @@ def test_separatrix_arrows_converge(page: Page) -> None:
         return np.array(sorted([float(number) for number in row] for row in rows))
 
     balanced = arrows("lockin-line", "0")
-    assert len(balanced) >= 4
+    assert len(balanced) == 4
     for cls in ["slip-line", "lockin-line"]:
         np.testing.assert_allclose(arrows(cls, "0.1"), balanced, atol=2)
 
@@ -958,8 +971,8 @@ def test_trajectory_arrow_moves_smoothly(run_js: RunJS, zeta: float) -> None:
                     const start = [-2 + 0.005 * i, zeta];
                     const pen = render(portrait, oscillation, computeTrajectory(PLL, 0.1, start));
                     const arrows = document.querySelectorAll("#portrait .trajectory.arrow");
-                    if (arrows.length !== 3) throw new Error("expected one arrow per period");
-                    const { e, f, a, b } = arrows[1].transform.baseVal.consolidate().matrix;
+                    if (arrows.length !== 1) throw new Error("expected one arrow");
+                    const { e, f, a, b } = arrows[0].transform.baseVal.consolidate().matrix;
                     return [e - pen.toX(start[0]), f - pen.toY(start[1]), Math.atan2(b, a)];
                 });
             }""",
@@ -984,7 +997,7 @@ def test_trajectory_arrow_points_along_curve(
             const pll = { ...PLL, ...gains };
             const trajectory = computeTrajectory(pll, kappa, start);
             const pen = render(computePortrait(pll, kappa), computeOscillation(pll, kappa), trajectory);
-            const arrow = document.querySelectorAll("#portrait .trajectory.arrow")[1];
+            const arrow = document.querySelector("#portrait .trajectory.arrow");
             const { a, b, e, f } = arrow.transform.baseVal.consolidate().matrix;
             return [[a, b, e, f], trajectory.slice(0, 400).map(([b, z]) => [pen.toX(b), pen.toY(z)])];
         }""",
@@ -1024,8 +1037,8 @@ def test_presets_replicate_paper(
     page.locator(".presets").get_by_role("button", name=preset, exact=True).click()
     assert f"({damping_type} type)" in page.locator("#damping").inner_text()
     solid = page.locator("#portrait .lockin-line:not(.arrow):not(.dotted)")
-    assert solid.count() == 3 * separatrices  # drawn on three periods of beta
-    assert page.locator("#portrait .lockin-fill").count() == 3
+    assert solid.count() == separatrices
+    assert page.locator("#portrait .lockin-fill").count() == 1
     assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
 
 
