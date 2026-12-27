@@ -14,7 +14,7 @@ const startTimeSlider = document.getElementById("start-time");
 const playButton = document.getElementById("play");
 
 const FORCING_PERIOD = 10; // in ms, the starting time is within it
-const PLAY_SPEED = 2; // ms of the starting time per second
+const PLAY_SPEED = 4; // ms of the starting time per second
 
 // Similar to Fig. 4a-d in the paper, with rounded gains. There, kp is 0.483, ki is 182 in a, b and 12.1 in c, d.
 const PRESETS = {
