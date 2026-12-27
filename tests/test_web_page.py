@@ -364,7 +364,7 @@ def test_guarantees_hold(run_js: RunJS, kappa: float) -> None:
     slip_regions = [np.array(region) for region in portrait["slipRegions"]]
     domain = np.array(portrait["domain"])
     slipped = run_js(
-        "([kappa, starts]) => starts.map((start) => hasSlipped(computeTrajectory(PLL, kappa, start)))",
+        "([kappa, starts]) => starts.map((start) => countSlips(computeTrajectory(PLL, kappa, start)) > 0)",
         [kappa, starts],
     )
     checked = 0
@@ -447,20 +447,84 @@ def test_coinciding_separatrices_are_drawn_once(page: Page) -> None:
     assert count("lockin-line") > 0
 
 
-@pytest.mark.parametrize("kappa", [0.193, 0.2, 0.22, 0.25, 0.3])
-def test_spiraling_separatrix_fades(run_js: RunJS, kappa: float) -> None:
-    pieces = run_js(
-        "(kappa) => fadeSpiral(computePortrait(PLL, kappa).lockinLower.points)", kappa
+@pytest.mark.parametrize("kappa", [0.193, 0.2, 0.22, 0.24])
+def test_spiraling_separatrix_is_cut(run_js: RunJS, kappa: float) -> None:
+    """It ends on the vertical axis below the origin, inside its own first turn."""
+    points, drawn, rest = run_js(
+        """(kappa) => {
+            const { points } = computePortrait(PLL, kappa).lockinLower;
+            const { drawn, rest } = cutAtPassage(points, 3);
+            return [points, drawn, rest];
+        }""",
+        kappa,
     )
-    opacities = [piece["opacity"] for piece in pieces]
-    assert opacities[0] == 1
-    assert np.all(np.diff(opacities) < 0)
-    assert 0 < opacities[-1] < 0.15
-    for piece, following in zip(pieces, pieces[1:]):
-        assert piece["piece"][-1] == following["piece"][0]  # no gaps
-    points = np.concatenate([piece["piece"] for piece in pieces])
-    angles = np.unwrap(np.arctan2(points[:, 1], points[:, 0]))
-    assert abs(angles[-1] - angles[0]) <= 2 * 2 * pi
+    assert drawn[-1] == rest[0]
+    assert drawn[:-1] + rest[1:] == points
+    first_passage = next(z for b, z in drawn if b > 0)
+    assert drawn[-1][0] == 0
+    assert first_passage < drawn[-1][1] < 0
+
+
+@pytest.mark.parametrize(
+    ("phases", "expected"),
+    [
+        ([-2, 1, -1, 0], 0),
+        ([3, 3.2, 6], 1),
+        ([3, 4, 9, 10, 12], 2),
+        ([-3, -4, -10, -16, -18], 3),
+        ([3, 3.2, 3, 0], 2),  # slips and returns
+        ([pi, 3, 0], 0),
+        ([-pi, -4], 1),
+    ],
+)
+def test_count_slips(run_js: RunJS, phases: list[float], expected: int) -> None:
+    trajectory = [(phase, 0.0) for phase in phases]
+    assert run_js("countSlips", trajectory) == expected
+
+
+@pytest.mark.parametrize(
+    ("slips", "expected"),
+    [
+        (0, "locked in"),
+        (1, "slipped"),
+        (2, "slipped twice"),
+        (3, "slipped 3 times"),
+        (4, "slips a lot"),
+    ],
+)
+def test_outcome_fits_frame(
+    page: Page, run_js: RunJS, slips: int, expected: str
+) -> None:
+    label, text_width, frame_width = run_js(
+        """(slips) => {
+            const trajectory = computeTrajectory(PLL, 0.1, [-2, 0.8]);
+            const pen = render(computePortrait(PLL, 0.1), computeOscillation(PLL, 0.1), trajectory);
+            const outcome = document.getElementById("outcome");
+            outcome.innerHTML = drawOutcome(pen, trajectory, slips);
+            const text = outcome.querySelector("text");
+            return [text.textContent, text.getComputedTextLength(),
+                    outcome.querySelector("rect").width.baseVal.value];
+        }""",
+        slips,
+    )
+    assert label == expected
+    assert 6 < frame_width - text_width < 36
+
+
+def test_unbalance_does_not_move_starting_point(page: Page) -> None:
+    transforms = set()
+    for percent in ["0", "10", "20", "30"]:
+        page.locator("#unbalance").fill(percent)
+        transforms.add(page.locator("#start").get_attribute("transform"))
+    assert len(transforms) == 1
+
+
+@pytest.mark.parametrize("kappa", [0.0, 0.1, 0.2, 0.3])
+def test_curves_fit_plot(run_js: RunJS, kappa: float) -> None:
+    portrait = compute_portrait(run_js, kappa)
+    y_lim = run_js("() => Y_LIM")
+    for name in ["slipUpper", "slipLower", "lockinUpper", "lockinLower"]:
+        assert np.abs(np.array(portrait[name]["points"])[:, 1]).max() < y_lim
 
 
 def test_separatrix_arrows_converge(page: Page) -> None:
@@ -532,7 +596,7 @@ def test_dragging_starting_point_updates_plot(page: Page) -> None:
     during = curves()  # the mouse button is still down
     assert during != before
     page.mouse.move(x + 68, y - 5000)  # to the slipping region
-    assert outcome.text_content() == "slipped"
+    assert outcome.text_content() == "slips a lot"
 
     page.mouse.move(x + 5000, y)  # stays in the plot
     assert handle_center()[0] < page.locator("#plot").bounding_box()["width"] + x

@@ -14,7 +14,7 @@ const FAR = 100; // ζ far outside of the plot, to close the slipping regions
 // Side on which a separatrix leaves the strip |β| < π in reverse time
 const EXIT_LEFT = "exit left";
 const EXIT_RIGHT = "exit right";
-export const NO_EXIT = "no exit";
+const NO_EXIT = "no exit";
 
 // What bounds the estimate of the lock-in domain
 export const TWO_SEPARATRICES = "two separatrices"; // Fig. 4a
@@ -83,8 +83,17 @@ export function computeOscillation(pll, kappa) {
   return integrate(system, settled, FORCING_PERIOD);
 }
 
-export function hasSlipped(trajectory) {
-  return trajectory.some(([b]) => Math.abs(b) > Math.PI);
+// How many times the trajectory slips over β = ±π, ±3π, ...
+export function countSlips(trajectory) {
+  let slips = 0;
+  let center = 0; // of the current period
+  for (const [b] of trajectory) {
+    while (Math.abs(b - center) > Math.PI) {
+      center += 2 * Math.PI * Math.sign(b - center);
+      slips++;
+    }
+  }
+  return slips;
 }
 
 // Trajectory of the actual time-varying PLL

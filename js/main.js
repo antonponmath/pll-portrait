@@ -1,6 +1,6 @@
-import { MIN_Y_LIM, drawOutcome, render } from "./drawing.js";
+import { Y_LIM, drawOutcome, render } from "./drawing.js";
 import { PLL, coefficients } from "./model.js";
-import { computeOscillation, computePortrait, computeTrajectory, hasSlipped } from "./portrait.js";
+import { computeOscillation, computePortrait, computeTrajectory, countSlips } from "./portrait.js";
 
 const plot = document.getElementById("plot");
 const startHandle = document.getElementById("start");
@@ -29,7 +29,7 @@ function updateTrajectory() {
   const trajectory = computeTrajectory(PLL, kappa, start);
   pen = render(portrait, oscillation, trajectory);
   startHandle.setAttribute("transform", `translate(${pen.toX(start[0])} ${pen.toY(start[1])})`);
-  if (startWasMoved) outcome.innerHTML = drawOutcome(pen, trajectory, hasSlipped(trajectory));
+  if (startWasMoved) outcome.innerHTML = drawOutcome(pen, trajectory, countSlips(trajectory));
 }
 
 const pointerPosition = (event) =>
@@ -46,7 +46,7 @@ function drag(event) {
   const { x, y } = pointerPosition(event);
   const [b, z] = pen.fromXY(x + grabOffset[0], y + grabOffset[1]);
   const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
-  start = [clamp(b, Math.PI), clamp(z, MIN_Y_LIM)];
+  start = [clamp(b, Math.PI), clamp(z, Y_LIM)];
   startWasMoved = true;
   hint.remove(); // for good
   updateTrajectory();
