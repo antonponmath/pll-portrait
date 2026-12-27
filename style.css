@@ -4,6 +4,9 @@ h1 { font-size: 1.4rem; margin-bottom: 0.75rem; }
 /* The fixed widths of the values keep the sliders in place */
 .parameters { display: grid; grid-template-columns: max-content 3.5rem 1fr; gap: 0.4rem 1rem; margin-bottom: 1rem; }
 .parameters .wide { grid-column: 2 / -1; }
+@media (min-width: 561px) { /* as high as the rows with sliders */
+  .parameters .wide:not(:last-child) { height: 2.65rem; }
+}
 .starting-time { display: flex; gap: 1rem; margin-top: 0.75rem; }
 .starting-time label { white-space: nowrap; }
 .starting-time output { display: inline-block; width: 3.5rem; }
@@ -18,7 +21,7 @@ input { display: block; width: 100%; height: 1.25rem; margin: 0; accent-color: #
 .ticks span { position: absolute; left: calc(100% * var(--share)); padding-top: 8px; transform: translateX(-50%); }
 .ticks span::before { content: ""; position: absolute; top: 0; left: 50%; height: 3px; border-left: 1px solid #999; }
 .ticks span:not(:empty)::before { height: 6px; border-color: #555; }
-svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg { display: block; width: 100%; height: auto; overflow: visible; -webkit-user-select: none; user-select: none; }
 .background { fill: #f1f1f1; }
 .grid-minor { stroke: #222; stroke-opacity: 0.08; }
 .grid-major { stroke: #222; stroke-opacity: 0.35; }

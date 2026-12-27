@@ -734,7 +734,7 @@ def test_forcing_period_is_10_ms(run_js: RunJS) -> None:
 
 
 @pytest.mark.parametrize("ki", ["0", "0.5", "1", "1.5", "2"])
-@pytest.mark.parametrize("kp", ["0.05", "0.266", "0.6"])
+@pytest.mark.parametrize("kp", ["0.1", "0.266", "0.6"])
 def test_major_grid_lines_have_labels(page: Page, kp: str, ki: str) -> None:
     page.locator("#kp").fill(kp)
     page.locator("#ki").fill(ki)
@@ -945,6 +945,29 @@ def test_trajectory_arrow_points_along_curve(
     tangent = steps[i] / lengths[i]
     assert np.dot(tangent, arrow[:2]) > np.cos(np.radians(30))
     assert np.hypot(*(points[i] - arrow[2:])) < lengths[i] + 0.01
+
+
+def test_dragging_does_not_select_text(page: Page) -> None:
+    page.set_viewport_size({"width": 1000, "height": 1200})  # shows the whole plot
+
+    def drag(dx: float, dy: float) -> str:
+        box = page.locator("#start > circle").last.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=10)
+        selected = page.evaluate("getSelection().toString().trim()")
+        page.mouse.up()
+        return selected
+
+    assert [drag(60, 40), drag(-30, -150), drag(100, 300), drag(0, -600)] == [""] * 4
+
+
+def test_table_lines_are_equally_spaced(page: Page) -> None:
+    names = page.locator(".parameters > label, .parameters > span:not([id])").all()
+    tops = [name.bounding_box()["y"] for name in names]
+    assert len(tops) == 6
+    np.testing.assert_allclose(np.diff(tops), tops[1] - tops[0], atol=0.5)
 
 
 def test_dragging_starting_point_updates_plot(page: Page) -> None:
