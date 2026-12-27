@@ -10,7 +10,7 @@ const outcome = document.getElementById("outcome");
 const proportionalGain = document.getElementById("kp");
 const integralGain = document.getElementById("ki"); // the slider sets its decimal logarithm
 const unbalance = document.getElementById("unbalance");
-const startTime = document.getElementById("start-time"); // in ms
+const startTime = document.getElementById("start-time"); // in ms, within one forcing period
 
 // Similar to Fig. 4a-d in the paper, with rounded gains. There, kp is 0.483, ki is 182 in a, b and 12.1 in c, d.
 const PRESETS = {
@@ -93,7 +93,7 @@ show("voltage", `${PLL.voltage} V`);
 drawTicks(proportionalGain, { from: 0.1, to: 0.5, step: 0.02, labels: [0.1, 0.2, 0.3, 0.4, 0.5] });
 drawTicks(integralGain, { from: 1, to: 100, labels: [1, 2, 5, 10, 20, 50, 100], logarithmic: true });
 drawTicks(unbalance, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: "%" });
-drawTicks(startTime, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: " ms" });
+drawTicks(startTime, { from: 0, to: 10, step: 0.5, labels: [0, 2, 4, 6, 8, 10], unit: " ms" });
 for (const slider of [proportionalGain, integralGain, unbalance]) {
   slider.addEventListener("input", updateParameters); // fires during dragging
 }
