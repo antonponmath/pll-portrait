@@ -822,6 +822,20 @@ def test_sliders_update_page(page: Page) -> None:
     assert page.locator("#portrait").inner_html() != overdamped
 
 
+def test_values_match_sliders_after_going_back(page: Page) -> None:
+    """Browsers can restore the sliders of a page without telling the page."""
+    initial = {"kp": "0.3", "ki": "1", "unbalance": "5", "start-time": "0"}
+    for slider, value in {"kp": "0.5", "ki": "2", "unbalance": "20", "start-time": "5"}.items():
+        page.locator(f"#{slider}").fill(value)
+    page.goto("about:blank")
+    page.go_back()
+    page.wait_for_timeout(300)
+    for slider, value in initial.items():
+        assert page.locator(f"#{slider}").input_value() == value
+    assert page.locator("#kp-value").inner_text() == "0.3"
+    assert page.locator("#start-time-value").inner_text() == "0.0 ms"
+
+
 def test_scale_follows_curves(page: Page) -> None:
     """The starting point and the grid stay at the same zeta, which the axis labels show."""
 
