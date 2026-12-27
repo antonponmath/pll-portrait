@@ -35,7 +35,7 @@ text { font-size: 15px; fill: #222; text-anchor: middle; dominant-baseline: midd
 .hint rect { fill: #fff; stroke: #000; }
 .hint text { fill: #000; }
 .hint line { stroke: #000; stroke-width: 1.2; }
-.outcome rect { fill: #fff; stroke: #999; }
+.outcome rect { fill: #fff; fill-opacity: 0.7; stroke: #999; }
 .outcome line { stroke: #999; stroke-width: 2.5; }
 .outcome text { font-weight: bold; }
 .outcome .locked-in { fill: #2155cd; }
