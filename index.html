@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SRF-PLL Portrait</title>
-<link rel="stylesheet" href="./lib/temml/Temml-Local.css">
+<link rel="preload" href="./lib/temml/latinmodernmath.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./lib/temml/Temml-Latin-Modern.css">
 <link rel="stylesheet" href="./style.css">
 <script defer src="./lib/temml/temml.min.js"></script>
 <script type="module" src="./js/equations.js"></script>
@@ -39,7 +40,7 @@
     In the normalized time \(\tau = \omega t\), the PLL is described by the forced nonlinear oscillator equations
     \[ \frac{d\beta}{d\tau} = -C_1 \mu(\tau) \sin\beta + \zeta + 1 - \frac{1 - \kappa^2}{\mu^2(\tau)}, \]
     \[ \frac{d\zeta}{d\tau} = -C_2 \mu(\tau) \sin\beta \]
-    with coefficients \(C_1 = \frac{K_{\rm p} V}{\omega}\), \(C_2 = \frac{K_{\rm i} V}{\omega^2}\), and forcing \( \mu(\tau) = \sqrt{1 + 2\kappa \cos 2\tau + \kappa^2}. \)
+    with coefficients \(C_1 = \frac{K_{\rm p} V}{\omega}\), \(C_2 = \frac{K_{\rm i} V}{\omega^2}\), and forcing \( \mu(\tau) = \sqrt{1 + 2\kappa \cos 2\tau + \kappa^2} \).
 </p>
 <p>
     <strong>Steady oscillation.</strong>

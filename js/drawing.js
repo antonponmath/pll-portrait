@@ -234,14 +234,15 @@ function drawGrid({ toX, toY, yLim }) {
 }
 
 function drawAxisLabels({ toX, toY, text, yLim }) {
-  const pi = '<tspan class="symbol">π</tspan>';
+  // Mathematical italic letters, as in the equations
+  const [beta, zeta, pi] = ["\u{1D6FD}", "\u{1D701}", '<tspan class="symbol">\u{1D70B}</tspan>'];
   const { left, right, top, bottom } = PLOT;
   const step = yLim < ALL_LABELS_LIMIT ? GRID_STEP_ZETA : LINES_PER_MAJOR * GRID_STEP_ZETA;
   const number = (value) => `${value < 0 ? "−" : ""}${Number(Math.abs(value).toFixed(1))}`;
   return [[-Math.PI, `−${pi}`], [0, "0"], [Math.PI, pi]].map(([b, label]) => text(toX(b), bottom + TICK_LABEL_BELOW, label)).join("")
     + multiples(yLim, step).map((i) => text(left - TICK_LABEL_LEFT, toY(i * step), number(i * step))).join("")
-    + text((left + right) / 2, bottom + AXIS_NAME_BELOW, "β", "symbol")
-    + text(left - AXIS_NAME_LEFT, (top + bottom) / 2, "ζ", "symbol");
+    + text((left + right) / 2, bottom + AXIS_NAME_BELOW, beta, "symbol")
+    + text(left - AXIS_NAME_LEFT, (top + bottom) / 2, zeta, "symbol");
 }
 
 // Range of ζ that shows the curves

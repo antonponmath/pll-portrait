@@ -832,6 +832,16 @@ def test_latex_becomes_equations(page: Page) -> None:
     assert "\\" not in body.text_content()  # an unknown command would stay as it is
 
 
+def test_equations_use_latin_modern(page: Page) -> None:
+    loaded = page.evaluate(
+        """async () => {
+            await document.fonts.ready;
+            return [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family);
+        }"""
+    )
+    assert [family.strip("'\"") for family in loaded] == ["Latin Modern Math"]
+
+
 def test_notes_appear_in_popup(page: Page) -> None:
     popup = page.locator("#popup")
     links = page.locator(".note-link")
