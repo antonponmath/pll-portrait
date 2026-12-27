@@ -7,9 +7,11 @@ const SADDLE_OFFSET = 1e-3;
 const SLIDING_OFFSET = 1e-5;
 const MAX_SEPARATRIX_LENGTH = 100; // in the (β, ζ) plane, never reached in practice
 const FORCING_PERIOD = Math.PI;
-const MAX_TRAJECTORY_PERIODS = 130;
+const MAX_TRAJECTORY_PERIODS = 300;
+const TRAJECTORY_SEGMENT = 0.1; // approximate length of the drawn segments
+const MAX_TRAJECTORY_STEP = 0.15; // at least 20 points per forcing period
 const MAX_SLIPS = 20; // a slow PLL can slip over a hundred times
-const SETTLED_DISTANCE = 0.01; // from the steady oscillation, less than a pixel
+const SETTLED_DISTANCE = 0.003; // from the steady oscillation, a few pixels at most
 const NEWTON_STEP = 1e-3;
 const NEWTON_TOLERANCE = 1e-7;
 const MAX_NEWTON_ITERATIONS = 10;
@@ -135,7 +137,8 @@ export function countSlips(trajectory) {
 
 // Trajectory of the actual time-varying PLL until it settles on the steady oscillation or slips too often
 export function computeTrajectory(pll, kappa, start, oscillation = computeOscillation(pll, kappa)) {
-  const system = forcedSystem(coefficients(pll), kappa);
+  const C = coefficients(pll);
+  const system = forcedSystem(C, kappa);
   const [steadyPhase, steadyZeta] = oscillation[0];
   const trajectory = [start];
   const lastSlip = (2 * MAX_SLIPS - 1) * Math.PI;
@@ -149,7 +152,9 @@ export function computeTrajectory(pll, kappa, start, oscillation = computeOscill
     const [b, z] = trajectory.at(-1);
     const distance = Math.hypot(Math.sin((b - steadyPhase) / 2) * 2, z - steadyZeta); // to its closest copy
     if (distance < SETTLED_DISTANCE) break;
-    trajectory.push(...integrate(system, [b, z], FORCING_PERIOD, events).slice(1));
+    const speed = Math.abs(z) + C.C1 + 3 * kappa; // approximate upper bound
+    const maxStep = Math.min(MAX_TRAJECTORY_STEP, TRAJECTORY_SEGMENT / speed);
+    trajectory.push(...integrate(system, [b, z], FORCING_PERIOD, events, { maxStep }).slice(1));
   }
   return trajectory;
 }

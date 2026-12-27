@@ -6,7 +6,6 @@ import { ONE_SEPARATRIX, TWO_SEPARATRICES } from "./portrait.js";
 
 const PLOT = { left: 55, right: 630, top: 10, bottom: 505 }; // in SVG units
 const X_LIM = 4;
-const MIN_Y_LIM = 1.2; // as in Fig. 4c-d
 const HEADROOM = 1.15; // for the label above the curves
 
 // Arrows are placed where a separatrix passes β = ±SEPARATRIX_ARROW...
@@ -192,6 +191,12 @@ function drawLabels(pen, { slipUpper, domain }) {
   return svg;
 }
 
+// Integers i such that i * step is within the limits
+function multiples(limit, step) {
+  const last = Math.floor(limit / step + 1e-9);
+  return Array.from({ length: 2 * last + 1 }, (_, i) => i - last);
+}
+
 // The lines stay at the same ζ when the scale changes
 function drawGrid({ toX, toY, yLim }) {
   const { left, right, top, bottom } = PLOT;
@@ -199,25 +204,25 @@ function drawGrid({ toX, toY, yLim }) {
   const horizontal = (z, cls) => `<line class="${cls}" x1="${left}" x2="${right}" y1="${toY(z)}" y2="${toY(z)}"/>`;
   let svg = "";
   for (let i = -6; i <= 6; i++) svg += vertical(i * Math.PI / 5, i % 5 ? "grid-minor" : "grid-major");
-  for (let i = -Math.floor(2 * yLim); i <= 2 * yLim; i++) svg += horizontal(i / 2, i % 2 ? "grid-minor" : "grid-major");
+  for (const i of multiples(yLim, 0.1)) svg += horizontal(i / 10, i % 5 ? "grid-minor" : "grid-major");
   return svg;
 }
 
 function drawAxisLabels({ toX, toY, text, yLim }) {
   const pi = '<tspan class="symbol">π</tspan>';
   const { left, right, top, bottom } = PLOT;
-  const integers = [];
-  for (let z = -Math.floor(yLim); z <= yLim; z++) integers.push(z);
+  const step = [0.1, 0.2, 0.5, 1].find((candidate) => yLim / candidate < 5.5) ?? 2;
+  const number = (value) => `${value < 0 ? "−" : ""}${Number(Math.abs(value).toFixed(1))}`;
   return [[-Math.PI, `−${pi}`], [0, "0"], [Math.PI, pi]].map(([b, label]) => text(toX(b), bottom + 18, label)).join("")
-    + integers.map((z) => text(left - 18, toY(z), z < 0 ? `−${-z}` : z)).join("")
+    + multiples(yLim, step).map((i) => text(left - 20, toY(i * step), number(i * step))).join("")
     + text((left + right) / 2, bottom + 40, "β", "symbol")
-    + text(12, (top + bottom) / 2, "ζ", "symbol");
+    + text(4, (top + bottom) / 2, "ζ", "symbol");
 }
 
 // Range of ζ that shows the curves and the starting point
 export function verticalLimit({ slipUpper, slipLower }, [, startZeta]) {
   const peak = Math.max(...[...slipUpper.points, ...slipLower.points].map(([, z]) => Math.abs(z)));
-  return Math.max(MIN_Y_LIM, HEADROOM * peak, Math.abs(startZeta));
+  return Math.max(HEADROOM * peak, Math.abs(startZeta));
 }
 
 // Returns the pen, to convert between the plot and SVG coordinates

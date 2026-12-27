@@ -1,5 +1,6 @@
 // ---------- Parameters ----------
 
+// Tuning of Fig. 4a-b in the paper. The page starts with a slower, more common one.
 export const PLL = {
   kp: 0.483, // PI controller, proportional gain
   ki: 182, // PI controller, integral gain

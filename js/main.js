@@ -7,11 +7,11 @@ const plot = document.getElementById("plot");
 const startHandle = document.getElementById("start");
 const hint = document.getElementById("hint");
 const outcome = document.getElementById("outcome");
-const proportionalGain = document.getElementById("kp");
-const integralGain = document.getElementById("ki"); // the slider sets its decimal logarithm
+const proportionalGain = document.getElementById("kp"); // the sliders of the gains
+const integralGain = document.getElementById("ki"); // set their decimal logarithms
 const unbalance = document.getElementById("unbalance");
 
-let start = [-2, 0.8]; // starting point (β, ζ) of the trajectory
+let start = [-2, 0.2]; // starting point (β, ζ) of the trajectory
 let startWasMoved = false;
 let pll;
 let kappa;
@@ -24,11 +24,11 @@ let grabOffset; // from the pointer to the starting point, in SVG units
 const show = (id, text) => { document.getElementById(id).textContent = text; };
 
 function updateParameters() {
-  const kp = Number(proportionalGain.value);
-  const ki = Number((10 ** Number(integralGain.value)).toPrecision(3));
+  const [kp, ki] = [proportionalGain, integralGain].map((slider) => Number((10 ** slider.value).toPrecision(3)));
   pll = { ...PLL, kp, ki };
   kappa = Number(unbalance.value) / 100;
-  show("kp-value", kp.toFixed(3));
+  show("kp-value", kp);
+  proportionalGain.setAttribute("aria-valuetext", kp);
   show("ki-value", ki);
   integralGain.setAttribute("aria-valuetext", ki);
   show("unbalance-value", `${(100 * kappa).toFixed(1)}%`);
@@ -71,8 +71,8 @@ function drag(event) {
 }
 
 show("voltage", `${PLL.voltage} V`);
-drawTicks(proportionalGain, { from: 0.2, to: 1.5, step: 0.1, labels: [0.2, 0.5, 1, 1.5] });
-drawTicks(integralGain, { from: 5, to: 400, labels: [5, 10, 20, 50, 100, 200, 400], logarithmic: true });
+drawTicks(proportionalGain, { from: 0.05, to: 0.6, labels: [0.05, 0.1, 0.2, 0.3, 0.6], logarithmic: true });
+drawTicks(integralGain, { from: 1, to: 200, labels: [1, 2, 5, 10, 20, 50, 100, 200], logarithmic: true });
 drawTicks(unbalance, { from: 0, to: 30, step: 1, labels: [0, 5, 10, 15, 20, 25, 30], unit: "%" });
 for (const slider of [proportionalGain, integralGain, unbalance]) {
   slider.addEventListener("input", updateParameters); // fires during dragging

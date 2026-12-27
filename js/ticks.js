@@ -4,7 +4,7 @@
 function logarithmicTicks(from, to) {
   const ticks = [];
   for (let decade = 10 ** Math.floor(Math.log10(from)); decade <= to; decade *= 10) {
-    for (let digit = 1; digit <= 9; digit++) ticks.push(digit * decade);
+    for (let digit = 1; digit <= 9; digit++) ticks.push(Number((digit * decade).toPrecision(6)));
   }
   return ticks.filter((value) => value >= from && value <= to);
 }

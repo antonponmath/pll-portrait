@@ -22,12 +22,13 @@ MODULES = ["model", "integrator", "portrait", "drawing"]
 TIMEOUT_MS = 30_000
 MAX_RESULT_LENGTH = 5_000_000  # normal results are well below 1 MB
 
-START = (-2.0, 0.8)  # in the lock-in domain for the default gains and kappa < 0.19
+START = (-2.0, 0.8)  # in the lock-in domain for the tuning of Fig. 4a-b and kappa < 0.19
 SIDES = ["left", "right"]
 Gains = dict[str, float]
-OSCILLATORY: Gains = {}  # the default gains, Fig. 4a-b
+OSCILLATORY: Gains = {}  # the tuning in PLL, Fig. 4a-b
 OVERDAMPED: Gains = {"kp": 0.483, "ki": 12.14}  # Fig. 4c-d
-SLOW: Gains = {"kp": 1.5, "ki": 5}  # the most overdamped within the sliders
+SLOW: Gains = {"kp": 0.6, "ki": 1}  # the most overdamped within the sliders
+REALISTIC: Gains = {"kp": 0.266, "ki": 11.5}  # where the sliders start, 20 Hz
 KAPPAS = [0.0, 0.05, 0.1, 0.15, 0.3]
 PHASES = [-2.5, -1.0, 1.0, 2.5]
 ZETAS = np.linspace(-3.0, 5.0, 33).tolist()  # covers all branches of G
@@ -289,7 +290,9 @@ def test_separatrices_start_along_saddle_direction(
         (OVERDAMPED, 0.1, "TWO_SEPARATRICES"),  # Fig. 4c
         (OVERDAMPED, 0.15, "ONE_SEPARATRIX"),  # Fig. 4d
         (OVERDAMPED, 0.3, "NO_ESTIMATE"),
-        (SLOW, 0.2, "TWO_SEPARATRICES"),
+        (SLOW, 0.1, "TWO_SEPARATRICES"),
+        (REALISTIC, 0.05, "TWO_SEPARATRICES"),
+        ({"kp": 0.133, "ki": 2.9}, 0.04, "TWO_SEPARATRICES"),  # 10 Hz
     ],
 )
 def test_lockin_case(
@@ -320,7 +323,7 @@ def test_trajectory_matches_scipy(run_js: RunJS, kappa: float, gains: Gains) -> 
     """It ends after the first forcing period that brings it close to the oscillation."""
     trajectory = compute_trajectory(run_js, kappa, START, gains)
     steady = compute_oscillation(run_js, kappa, gains)[0]
-    times = pi * np.arange(131)
+    times = pi * np.arange(301)
     solution = solve_ivp(
         forced_reference(run_js, kappa, gains),
         t_span=(0.0, times[-1]),
@@ -330,7 +333,7 @@ def test_trajectory_matches_scipy(run_js: RunJS, kappa: float, gains: Gains) -> 
         atol=1e-11,
     )
     beta, zeta = solution.y - steady[:, np.newaxis]
-    settled = np.hypot(2 * np.sin(beta / 2), zeta) < 0.01
+    settled = np.hypot(2 * np.sin(beta / 2), zeta) < 0.003
     assert settled.any()
     np.testing.assert_allclose(
         trajectory[-1], solution.y[:, np.argmax(settled)], atol=1e-4
@@ -479,7 +482,7 @@ def test_trajectory_settles_on_oscillation(run_js: RunJS, kappa: float) -> None:
     domain = np.array(portrait["domain"])
     assert all(is_inside(point, domain) for point in trajectory)
     steady = compute_oscillation(run_js, kappa)[0]
-    assert np.hypot(*(trajectory[-1] - steady)) < 0.01
+    assert np.hypot(*(trajectory[-1] - steady)) < 0.003
 
 
 def test_endless_slipping_is_cut(run_js: RunJS) -> None:
@@ -490,9 +493,9 @@ def test_endless_slipping_is_cut(run_js: RunJS) -> None:
 
 @pytest.mark.parametrize(
     ("gains", "height"),  # of the interesting part of the portrait
-    [(OSCILLATORY, 2.4), (OVERDAMPED, 1.2), ({"kp": 1.0, "ki": 20}, 2.0)],
+    [(OSCILLATORY, 2.4), (OVERDAMPED, 1.2), (REALISTIC, 0.8)],
 )
-@pytest.mark.parametrize("kappa", [0.0, 0.05, 0.1, 0.15])
+@pytest.mark.parametrize("kappa", [0.0, 0.03, 0.06, 0.09])
 def test_guarantees_hold(
     run_js: RunJS, kappa: float, gains: Gains, height: float
 ) -> None:
@@ -534,8 +537,8 @@ def test_only_coefficients_matter(run_js: RunJS) -> None:
         )
 
 
-@pytest.mark.parametrize("ki", [5, 12.14, 60, 400])  # range of the sliders
-@pytest.mark.parametrize("kp", [0.2, 0.483, 1.5])
+@pytest.mark.parametrize("ki", [1, 12.14, 60, 200])  # range of the sliders
+@pytest.mark.parametrize("kp", [0.05, 0.266, 0.6])
 def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     """Computes and draws the portrait for the whole range of the unbalance slider."""
     count = run_js(
@@ -659,16 +662,17 @@ def test_sliders_update_page(page: Page) -> None:
         return page.locator(f"#{name}").inner_text()
 
     names = ["kp-value", "ki-value", "unbalance-value", "voltage"]
-    assert [shown(name) for name in names] == ["0.483", "182", "10.0%", "325 V"]
-    assert shown("damping") == "0.32 (oscillatory type)"
-    assert shown("bandwidth") == "65 Hz"
+    assert [shown(name) for name in names] == ["0.266", "11.5", "5.0%", "325 V"]
+    assert shown("damping") == "0.71 (oscillatory type)"
+    assert shown("bandwidth") == "20 Hz"
     before = page.locator("#portrait").inner_html()
-    page.locator("#ki").fill("1.085")
-    assert shown("ki-value") == "12.2"
-    assert shown("damping") == "1.25 (overdamped type)"
+    page.locator("#ki").fill("0.477")
+    assert shown("ki-value") == "3"
+    assert shown("damping") == "1.38 (overdamped type)"
     overdamped = page.locator("#portrait").inner_html()
     assert overdamped != before
-    page.locator("#kp").fill("0.2")
+    page.locator("#kp").fill("-1")
+    assert shown("kp-value") == "0.1"
     assert shown("damping") == "0.52 (oscillatory type)"
     assert page.locator("#portrait").inner_html() != overdamped
 
@@ -681,21 +685,21 @@ def test_scale_follows_curves(page: Page) -> None:
         return box["y"] + box["height"] / 2
 
     heights = []
-    for logarithm in ["1", "2.26", "2.6"]:
+    for logarithm in ["0.5", "1.061", "1.3"]:
         page.locator("#ki").fill(logarithm)
         zero = center("#portrait text:text-is('0')")
-        unit = zero - center("#portrait text:text-is('1')")
-        assert zero - center("#start > circle") == pytest.approx(0.8 * unit, abs=1)
+        unit = 5 * (zero - center("#portrait text:text-is('0.2')"))
+        assert zero - center("#start > circle") == pytest.approx(0.2 * unit, abs=1)
         lines = page.locator("#portrait line.grid-minor, #portrait line.grid-major")
         horizontal = [
             box["y"]
             for box in (line.bounding_box() for line in lines.all())
             if box["width"] > box["height"]
         ]
-        np.testing.assert_allclose(np.diff(sorted(horizontal)), unit / 2, atol=1)
+        np.testing.assert_allclose(np.diff(sorted(horizontal)), unit / 10, atol=1)
         heights.append(unit)
     assert heights == sorted(heights, reverse=True)
-    assert heights[0] > 1.5 * heights[-1]
+    assert heights[0] > 1.2 * heights[-1]
 
 
 def test_scale_is_fixed_while_dragging_but_shows_start(page: Page) -> None:
@@ -711,13 +715,13 @@ def test_scale_is_fixed_while_dragging_but_shows_start(page: Page) -> None:
     page.mouse.move(x, y - 5000)  # to the top edge
     assert labels() == before
     page.mouse.up()
-    page.locator("#ki").fill("0.8")  # the curves shrink, the point has to stay visible
+    page.locator("#ki").fill("0.1")  # the curves shrink, the point has to stay visible
     handle = page.locator("#start > circle").last.bounding_box()
     frame = page.locator("#portrait > .frame").bounding_box()
     assert handle["y"] + handle["height"] / 2 >= frame["y"] - 1
 
 
-@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 1.5, "ki": 400}])
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 0.6, "ki": 200}])
 @pytest.mark.parametrize("kappa", [0.0, 0.1, 0.2, 0.3])
 def test_curves_fit_plot(run_js: RunJS, kappa: float, gains: Gains) -> None:
     portrait = compute_portrait(run_js, kappa, gains)
@@ -732,13 +736,14 @@ def test_curves_fit_plot(run_js: RunJS, kappa: float, gains: Gains) -> None:
 @pytest.mark.parametrize("slider", ["kp", "ki", "unbalance"])
 def test_ticks_match_slider(page: Page, slider: str) -> None:
     """The thumb set to the value of a labeled tick is above this tick."""
+    logarithmic = slider != "unbalance"
     ticks = page.locator(f"#{slider} + .ticks span:not(:empty)").all()
     control = page.locator(f"#{slider}")
     track = control.bounding_box()
     low, high = (float(control.get_attribute(name)) for name in ["min", "max"])
     for tick in ticks:
         value = float(tick.inner_text().rstrip("%"))
-        control.fill(f"{np.log10(value) if slider == 'ki' else value:.3f}")
+        control.fill(f"{np.log10(value) if logarithmic else value:.3f}")
         assert float(page.locator(f"#{slider}-value").inner_text().rstrip("%")) == value
         share = (float(control.input_value()) - low) / (high - low)
         box = tick.bounding_box()
@@ -746,10 +751,10 @@ def test_ticks_match_slider(page: Page, slider: str) -> None:
             track["x"] + 8 + share * (track["width"] - 16), abs=0.5
         )
     assert float(ticks[0].inner_text().rstrip("%")) == pytest.approx(
-        10**low if slider == "ki" else low, rel=0.001
+        10**low if logarithmic else low, rel=0.001
     )
     assert float(ticks[-1].inner_text().rstrip("%")) == pytest.approx(
-        10**high if slider == "ki" else high, rel=0.001
+        10**high if logarithmic else high, rel=0.001
     )
 
 
