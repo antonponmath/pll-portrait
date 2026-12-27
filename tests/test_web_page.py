@@ -27,7 +27,7 @@ SIDES = ["left", "right"]
 Gains = dict[str, float]
 OSCILLATORY: Gains = {}  # the tuning in PLL, Fig. 4a-b
 OVERDAMPED: Gains = {"kp": 0.483, "ki": 12.14}  # Fig. 4c-d
-SLOW: Gains = {"kp": 0.6, "ki": 1}  # the most overdamped within the sliders
+SLOW: Gains = {"kp": 0.5, "ki": 1}  # the most overdamped within the sliders
 REALISTIC: Gains = {"kp": 0.266, "ki": 11.5}  # where the sliders start, 20 Hz
 KAPPAS = [0.0, 0.05, 0.1, 0.15, 0.3]
 PHASES = [-2.5, -1.0, 1.0, 2.5]
@@ -551,8 +551,8 @@ def test_only_coefficients_matter(run_js: RunJS) -> None:
         )
 
 
-@pytest.mark.parametrize("ki", [1, 12.14, 60, 200])  # range of the sliders
-@pytest.mark.parametrize("kp", [0.05, 0.266, 0.6])
+@pytest.mark.parametrize("ki", [1, 12.14, 40, 100])  # range of the sliders
+@pytest.mark.parametrize("kp", [0.1, 0.266, 0.5])
 def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     """Computes and draws the portrait for the whole range of the unbalance slider."""
     count = run_js(
@@ -734,7 +734,7 @@ def test_forcing_period_is_10_ms(run_js: RunJS) -> None:
 
 
 @pytest.mark.parametrize("ki", ["0", "0.5", "1", "1.5", "2"])
-@pytest.mark.parametrize("kp", ["0.1", "0.266", "0.6"])
+@pytest.mark.parametrize("kp", ["0.1", "0.266", "0.5"])
 def test_major_grid_lines_have_labels(page: Page, kp: str, ki: str) -> None:
     page.locator("#kp").fill(kp)
     page.locator("#ki").fill(ki)
@@ -841,7 +841,7 @@ def test_scale_is_fixed_while_dragging_then_pushes_start(page: Page) -> None:
     assert height_in_frame() > 20
 
 
-@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 0.6, "ki": 200}])
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 0.5, "ki": 100}])
 @pytest.mark.parametrize("kappa", [0.0, 0.1, 0.2, 0.3])
 def test_curves_fit_plot(run_js: RunJS, kappa: float, gains: Gains) -> None:
     portrait = compute_portrait(run_js, kappa, gains)
@@ -961,6 +961,21 @@ def test_dragging_does_not_select_text(page: Page) -> None:
         return selected
 
     assert [drag(60, 40), drag(-30, -150), drag(100, 300), drag(0, -600)] == [""] * 4
+
+
+@pytest.mark.parametrize(
+    ("preset", "damping_type", "separatrices"),
+    [("a", "oscillatory", 2), ("b", "oscillatory", 1), ("c", "overdamped", 2), ("d", "overdamped", 1)],
+)
+def test_presets_replicate_paper(
+    page: Page, preset: str, damping_type: str, separatrices: int
+) -> None:
+    page.locator(".presets").get_by_role("button", name=preset, exact=True).click()
+    assert f"({damping_type} type)" in page.locator("#damping").inner_text()
+    solid = page.locator("#portrait .lockin-line:not(.arrow):not(.dotted)")
+    assert solid.count() == 3 * separatrices  # drawn on three periods of beta
+    assert page.locator("#portrait .lockin-fill").count() == 3
+    assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
 
 
 def test_table_lines_are_equally_spaced(page: Page) -> None:

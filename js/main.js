@@ -12,6 +12,14 @@ const integralGain = document.getElementById("ki"); // the slider sets its decim
 const unbalance = document.getElementById("unbalance");
 const startTime = document.getElementById("start-time"); // in ms
 
+// Similar to Fig. 4a-d in the paper. There, the integral gain in a and b is 182.
+const PRESETS = {
+  a: { kp: 0.483, ki: 100, percent: 10 },
+  b: { kp: 0.483, ki: 100, percent: 15 },
+  c: { kp: 0.483, ki: 12.1, percent: 10 },
+  d: { kp: 0.483, ki: 12.1, percent: 15 },
+};
+
 let start = [-2, 0.2]; // starting point (β, ζ) of the trajectory
 let startWasMoved = false;
 let pll;
@@ -46,6 +54,13 @@ function updateParameters() {
   updateTrajectory();
 }
 
+function applyPreset({ kp, ki, percent }) {
+  proportionalGain.value = kp;
+  integralGain.value = Math.log10(ki);
+  unbalance.value = percent;
+  updateParameters();
+}
+
 function updateTrajectory() {
   const milliseconds = Number(startTime.value);
   show("start-time-value", `${milliseconds.toFixed(1)} ms`);
@@ -75,12 +90,15 @@ function drag(event) {
 }
 
 show("voltage", `${PLL.voltage} V`);
-drawTicks(proportionalGain, { from: 0.1, to: 0.6, step: 0.02, labels: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] });
+drawTicks(proportionalGain, { from: 0.1, to: 0.5, step: 0.02, labels: [0.1, 0.2, 0.3, 0.4, 0.5] });
 drawTicks(integralGain, { from: 1, to: 100, labels: [1, 2, 5, 10, 20, 50, 100], logarithmic: true });
-drawTicks(unbalance, { from: 0, to: 30, step: 1, labels: [0, 5, 10, 15, 20, 25, 30], unit: "%" });
+drawTicks(unbalance, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: "%" });
 drawTicks(startTime, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: " ms" });
 for (const slider of [proportionalGain, integralGain, unbalance]) {
   slider.addEventListener("input", updateParameters); // fires during dragging
+}
+for (const button of document.querySelectorAll(".presets button")) {
+  button.addEventListener("click", () => applyPreset(PRESETS[button.value]));
 }
 startTime.addEventListener("input", updateTrajectory);
 startHandle.addEventListener("pointerdown", grab);

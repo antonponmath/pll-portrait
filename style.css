@@ -7,6 +7,9 @@ h1 { font-size: 1.4rem; margin-bottom: 0.75rem; }
 @media (min-width: 561px) { /* as high as the rows with sliders */
   .parameters .wide:not(:last-child) { height: 2.65rem; }
 }
+.presets { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+.presets button { min-width: 2.5rem; padding: 0.25rem 0.75rem; font: inherit; color: inherit; background: #f1f1f1; border: 1px solid #999; border-radius: 4px; cursor: pointer; }
+.presets button:hover { background: #ddd; }
 .starting-time { display: flex; gap: 1rem; margin-top: 0.75rem; }
 .starting-time label { white-space: nowrap; }
 .starting-time output { display: inline-block; width: 3.5rem; }
