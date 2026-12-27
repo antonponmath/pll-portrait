@@ -10,7 +10,7 @@ const HEADROOM = 1.15; // for the label above the curves
 
 // Arrows are placed where a separatrix passes β = ±SEPARATRIX_ARROW...
 const SEPARATRIX_ARROW = 2.6;
-// ...or, on the trajectory, at this distance from the starting point, in SVG units
+// ...or, on the trajectory, at this length from the starting point, in SVG units
 const TRAJECTORY_ARROW = 40;
 
 // A separatrix that never leaves the strip spirals. It is drawn until it comes close to a separatrix
@@ -148,12 +148,26 @@ function drawTrajectory(pen, trajectory) {
 }
 
 function trajectoryArrow(pen, trajectory) {
-  const tail = pointAtDistance(pen, trajectory, TRAJECTORY_ARROW - 7);
-  const middle = pointAtDistance(pen, trajectory, TRAJECTORY_ARROW);
-  const tip = pointAtDistance(pen, trajectory, TRAJECTORY_ARROW + 8);
-  if (!tip) return ""; // starts and stays near the origin
+  if (!pointAtDistance(pen, trajectory, TRAJECTORY_ARROW)) return ""; // starts and stays near the origin
+  // Along the curve, so that the arrow follows it in sharp turns
+  const [tail, middle, tip] = [-3, 0, 3].map((offset) => pointAtLength(pen, trajectory, TRAJECTORY_ARROW + offset));
+  if (!tip) return "";
   const shift = 2 * Math.PI * Math.round(middle[0] / (2 * Math.PI)); // to |β| < π
   return pen.arrow([middle[0] - shift, middle[1]], tail, tip, "trajectory");
+}
+
+const interpolate = (from, to, share) => from.map((value, k) => value + share * (to[k] - value));
+
+// Point of the trajectory at the given length along the curve from its start, in SVG units
+function pointAtLength(pen, trajectory, length) {
+  let rest = length;
+  for (let i = 1; i < trajectory.length; i++) {
+    const [previous, next] = [trajectory[i - 1], trajectory[i]];
+    const step = Math.hypot(pen.toX(next[0]) - pen.toX(previous[0]), pen.toY(next[1]) - pen.toY(previous[1]));
+    if (step >= rest) return interpolate(previous, next, rest / step);
+    rest -= step;
+  }
+  return null;
 }
 
 // First point of the trajectory at the given distance from its start, in SVG units.
@@ -165,7 +179,7 @@ function pointAtDistance(pen, trajectory, distance) {
   if (i < 0) return null;
   const [previous, next] = [trajectory[i - 1], trajectory[i]];
   const share = (distance - distanceTo(previous)) / (distanceTo(next) - distanceTo(previous));
-  return previous.map((value, k) => value + share * (next[k] - value));
+  return interpolate(previous, next, share);
 }
 
 function drawOscillation(pen, oscillation) {

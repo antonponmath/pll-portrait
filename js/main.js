@@ -7,8 +7,8 @@ const plot = document.getElementById("plot");
 const startHandle = document.getElementById("start");
 const hint = document.getElementById("hint");
 const outcome = document.getElementById("outcome");
-const proportionalGain = document.getElementById("kp"); // the sliders of the gains
-const integralGain = document.getElementById("ki"); // set their decimal logarithms
+const proportionalGain = document.getElementById("kp");
+const integralGain = document.getElementById("ki"); // the slider sets its decimal logarithm
 const unbalance = document.getElementById("unbalance");
 const startTime = document.getElementById("start-time"); // in ms
 
@@ -26,11 +26,11 @@ const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
 const show = (id, text) => { document.getElementById(id).textContent = text; };
 
 function updateParameters() {
-  const [kp, ki] = [proportionalGain, integralGain].map((slider) => Number((10 ** slider.value).toPrecision(3)));
+  const kp = Number(proportionalGain.value);
+  const ki = Number((10 ** integralGain.value).toPrecision(3));
   pll = { ...PLL, kp, ki };
   kappa = Number(unbalance.value) / 100;
   show("kp-value", kp);
-  proportionalGain.setAttribute("aria-valuetext", kp);
   show("ki-value", ki);
   integralGain.setAttribute("aria-valuetext", ki);
   show("unbalance-value", `${(100 * kappa).toFixed(1)}%`);
@@ -75,8 +75,10 @@ function drag(event) {
 }
 
 show("voltage", `${PLL.voltage} V`);
-drawTicks(proportionalGain, { from: 0.05, to: 0.6, labels: [0.05, 0.1, 0.2, 0.3, 0.6], logarithmic: true });
-drawTicks(integralGain, { from: 1, to: 200, labels: [1, 2, 5, 10, 20, 50, 100, 200], logarithmic: true });
+drawTicks(proportionalGain, {
+  from: 0.05, to: 0.6, step: 0.01, labels: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6],
+});
+drawTicks(integralGain, { from: 1, to: 100, labels: [1, 2, 5, 10, 20, 50, 100], logarithmic: true });
 drawTicks(unbalance, { from: 0, to: 30, step: 1, labels: [0, 5, 10, 15, 20, 25, 30], unit: "%" });
 drawTicks(startTime, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: " ms" });
 for (const slider of [proportionalGain, integralGain, unbalance]) {

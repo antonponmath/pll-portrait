@@ -10,27 +10,23 @@
 <body>
 <h1>Portrait of SRF-PLL</h1>
 
-<p>Peak nominal voltage <span id="voltage"></span></p>
-
-<div class="controls">
-  <div>
-    <label for="kp">Proportional gain <i class="symbol">K</i><sub>p</sub> = <output id="kp-value" for="kp"></output></label>
-    <input id="kp" type="range" min="-1.301" max="-0.222" step="0.001" value="-0.575">
-  </div>
-  <div>
-    <label for="ki">Integral gain <i class="symbol">K</i><sub>i</sub> = <output id="ki-value" for="ki"></output></label>
-    <input id="ki" type="range" min="0" max="2.301" step="0.001" value="1.061">
-  </div>
-  <div class="wide">
-    <label for="unbalance">Unbalance factor <i class="symbol">κ</i> = <output id="unbalance-value" for="unbalance"></output></label>
-    <input id="unbalance" type="range" min="0" max="30" step="0.1" value="5">
-  </div>
+<div class="parameters">
+  <span>Peak nominal voltage</span>
+  <span id="voltage" class="wide"></span>
+  <label for="kp">Proportional gain</label>
+  <output id="kp-value" for="kp"></output>
+  <div class="slider"><input id="kp" type="range" min="0.05" max="0.6" step="0.001" value="0.266"></div>
+  <label for="ki">Integral gain</label>
+  <output id="ki-value" for="ki"></output>
+  <div class="slider"><input id="ki" type="range" min="0" max="2" step="0.001" value="1.061"></div>
+  <label for="unbalance">Unbalance factor</label>
+  <output id="unbalance-value" for="unbalance"></output>
+  <div class="slider"><input id="unbalance" type="range" min="0" max="30" step="0.1" value="5"></div>
+  <span>Damping factor</span>
+  <span id="damping" class="wide"></span>
+  <span>Bandwidth (−3 dB)</span>
+  <span id="bandwidth" class="wide"></span>
 </div>
-
-<dl class="characteristics">
-  <dt>Damping factor</dt><dd id="damping"></dd>
-  <dt>Bandwidth (−3 dB)</dt><dd id="bandwidth"></dd>
-</dl>
 
 <svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta">
   <g id="portrait"></g>
@@ -50,9 +46,9 @@
   </g>
 </svg>
 
-<div class="under-plot">
-  <label for="start-time">Starting time <i class="symbol">t</i><sub>0</sub> = <output id="start-time-value" for="start-time"></output></label>
-  <input id="start-time" type="range" min="0" max="20" step="0.1" value="0">
+<div class="starting-time">
+  <label for="start-time">Starting time: <output id="start-time-value" for="start-time"></output></label>
+  <div class="slider"><input id="start-time" type="range" min="0" max="20" step="0.1" value="0"></div>
 </div>
 </body>
 </html>

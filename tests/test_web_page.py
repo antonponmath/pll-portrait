@@ -733,8 +733,8 @@ def test_forcing_period_is_10_ms(run_js: RunJS) -> None:
         np.testing.assert_allclose(trajectory[-1], trajectories[0][-1], atol=1e-5)
 
 
-@pytest.mark.parametrize("ki", ["0", "0.5", "1", "1.5", "2", "2.3"])
-@pytest.mark.parametrize("kp", ["-1.3", "-0.575", "-0.23"])
+@pytest.mark.parametrize("ki", ["0", "0.5", "1", "1.5", "2"])
+@pytest.mark.parametrize("kp", ["0.05", "0.266", "0.6"])
 def test_major_grid_lines_have_labels(page: Page, kp: str, ki: str) -> None:
     page.locator("#kp").fill(kp)
     page.locator("#ki").fill(ki)
@@ -764,12 +764,16 @@ def test_sliders_update_page(page: Page) -> None:
 
     names = ["kp-value", "ki-value", "unbalance-value", "voltage"]
     assert [shown(name) for name in names] == ["0.266", "11.5", "5.0%", "325 V"]
-    assert page.locator("label").all_inner_texts() == [
-        "Proportional gain Kp = 0.266",
-        "Integral gain Ki = 11.5",
-        "Unbalance factor κ = 5.0%",
-        "Starting time t0 = 0.0 ms",
+    table = page.locator(".parameters")
+    assert table.locator("> label, > span:not([id])").all_inner_texts() == [
+        "Peak nominal voltage",
+        "Proportional gain",
+        "Integral gain",
+        "Unbalance factor",
+        "Damping factor",
+        "Bandwidth (−3 dB)",
     ]
+    assert page.locator(".starting-time label").inner_text() == "Starting time: 0.0 ms"
     assert shown("damping") == "0.71 (oscillatory type)"
     assert shown("bandwidth") == "20 Hz"
     before = page.locator("#portrait").inner_html()
@@ -778,7 +782,7 @@ def test_sliders_update_page(page: Page) -> None:
     assert shown("damping") == "1.38 (overdamped type)"
     overdamped = page.locator("#portrait").inner_html()
     assert overdamped != before
-    page.locator("#kp").fill("-1")
+    page.locator("#kp").fill("0.1")
     assert shown("kp-value") == "0.1"
     assert shown("damping") == "0.52 (oscillatory type)"
     assert page.locator("#portrait").inner_html() != overdamped
@@ -852,7 +856,7 @@ def test_curves_fit_plot(run_js: RunJS, kappa: float, gains: Gains) -> None:
 @pytest.mark.parametrize("slider", ["kp", "ki", "unbalance", "start-time"])
 def test_ticks_match_slider(page: Page, slider: str) -> None:
     """The thumb set to the value of a labeled tick is above this tick."""
-    logarithmic = slider in ["kp", "ki"]
+    logarithmic = slider == "ki"
     ticks = page.locator(f"#{slider} + .ticks span:not(:empty)").all()
     control = page.locator(f"#{slider}")
     track = control.bounding_box()
@@ -910,10 +914,37 @@ def test_trajectory_arrow_moves_smoothly(run_js: RunJS, zeta: float) -> None:
             zeta,
         )
     )
-    np.testing.assert_allclose(np.hypot(arrows[:, 0], arrows[:, 1]), 40, atol=0.5)
+    distances = np.hypot(arrows[:, 0], arrows[:, 1])
+    assert np.all((distances > 30) & (distances < 40.1))  # 40 along the curve
     steps = np.abs(np.diff(arrows, axis=0))
     assert np.all(steps[:, :2] < 1)  # SVG units, the start moves by 0.36
     assert np.all(steps[:, 2] < np.radians(1))
+
+
+@pytest.mark.parametrize("start", [(0.4 * pi, 0.3), (-0.4 * pi, -0.3), (2.0, 0.1)])
+@pytest.mark.parametrize("kappa", [0.1, 0.2, 0.3])
+@pytest.mark.parametrize("gains", [{"kp": 0.05, "ki": 56.9}, REALISTIC, SLOW])
+def test_trajectory_arrow_points_along_curve(
+    run_js: RunJS, gains: Gains, kappa: float, start: State
+) -> None:
+    arrow, curve = run_js(
+        """([gains, kappa, start]) => {
+            const pll = { ...PLL, ...gains };
+            const trajectory = computeTrajectory(pll, kappa, start);
+            const pen = render(computePortrait(pll, kappa), computeOscillation(pll, kappa), trajectory);
+            const arrow = document.querySelectorAll("#portrait .trajectory.arrow")[1];
+            const { a, b, e, f } = arrow.transform.baseVal.consolidate().matrix;
+            return [[a, b, e, f], trajectory.slice(0, 400).map(([b, z]) => [pen.toX(b), pen.toY(z)])];
+        }""",
+        [gains, kappa, start],
+    )
+    points = np.array(curve)
+    steps = np.diff(points, axis=0)
+    lengths = np.hypot(steps[:, 0], steps[:, 1])
+    i = np.searchsorted(np.cumsum(lengths), 40)
+    tangent = steps[i] / lengths[i]
+    assert np.dot(tangent, arrow[:2]) > np.cos(np.radians(30))
+    assert np.hypot(*(points[i] - arrow[2:])) < lengths[i] + 0.01
 
 
 def test_dragging_starting_point_updates_plot(page: Page) -> None:
