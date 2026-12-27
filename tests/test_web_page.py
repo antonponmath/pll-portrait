@@ -24,6 +24,10 @@ MAX_RESULT_LENGTH = 5_000_000  # normal results are well below 1 MB
 
 START = (-2.0, 0.8)  # in the lock-in domain for the default gains and kappa < 0.19
 SIDES = ["left", "right"]
+Gains = dict[str, float]
+OSCILLATORY: Gains = {}  # the default gains, Fig. 4a-b
+OVERDAMPED: Gains = {"kp": 0.483, "ki": 12.14}  # Fig. 4c-d
+SLOW: Gains = {"kp": 1.5, "ki": 5}  # the most overdamped within the sliders
 KAPPAS = [0.0, 0.05, 0.1, 0.15, 0.3]
 PHASES = [-2.5, -1.0, 1.0, 2.5]
 ZETAS = np.linspace(-3.0, 5.0, 33).tolist()  # covers all branches of G
@@ -97,10 +101,12 @@ def run_js(page: Page) -> RunJS:
     return run
 
 
-def reference_system(run_js: RunJS, kappa: float, side: str) -> RHS:
+def reference_system(
+    run_js: RunJS, kappa: float, side: str, gains: Gains = OSCILLATORY
+) -> RHS:
     """Comparison system (16) or (17) from the paper, with G found directly from its definition:
     the minimum or maximum of (zeta + F(mu)) / mu over mu between 1 - kappa and 1 + kappa."""
-    coefficients = run_js("() => coefficients(PLL)")
+    coefficients = run_js("(gains) => coefficients({ ...PLL, ...gains })", gains)
     C1, C2 = coefficients["C1"], coefficients["C2"]
     side_sign = 1 if side == "left" else -1
 
@@ -122,20 +128,35 @@ def reference_system(run_js: RunJS, kappa: float, side: str) -> RHS:
     return rhs
 
 
-def compute_portrait(run_js: RunJS, kappa: float) -> dict[str, Any]:
-    return run_js("(kappa) => computePortrait(PLL, kappa)", kappa)
+def compute_portrait(
+    run_js: RunJS, kappa: float, gains: Gains = OSCILLATORY
+) -> dict[str, Any]:
+    return run_js(
+        "([kappa, gains]) => computePortrait({ ...PLL, ...gains }, kappa)",
+        [kappa, gains],
+    )
 
 
-def compute_trajectory(run_js: RunJS, kappa: float, start: State) -> np.ndarray:
+def compute_trajectory(
+    run_js: RunJS, kappa: float, start: State, gains: Gains = OSCILLATORY
+) -> np.ndarray:
     return np.array(
         run_js(
-            "([kappa, start]) => computeTrajectory(PLL, kappa, start)", [kappa, start]
+            "([kappa, start, gains]) => computeTrajectory({ ...PLL, ...gains }, kappa, start)",
+            [kappa, start, gains],
         )
     )
 
 
-def compute_oscillation(run_js: RunJS, kappa: float) -> np.ndarray:
-    return np.array(run_js("(kappa) => computeOscillation(PLL, kappa)", kappa))
+def compute_oscillation(
+    run_js: RunJS, kappa: float, gains: Gains = OSCILLATORY
+) -> np.ndarray:
+    return np.array(
+        run_js(
+            "([kappa, gains]) => computeOscillation({ ...PLL, ...gains }, kappa)",
+            [kappa, gains],
+        )
+    )
 
 
 # ---------- Equations ----------
@@ -158,10 +179,12 @@ def test_equations_match_definition(run_js: RunJS, kappa: float, side: str) -> N
     np.testing.assert_allclose(actual, expected, atol=1e-12)
 
 
-def forced_reference(run_js: RunJS, kappa: float) -> RHS:
+def forced_reference(
+    run_js: RunJS, kappa: float, gains: Gains = OSCILLATORY
+) -> RHS:
     """The PLL under unbalanced voltage. In the frame rotating with the positive sequence, the
     voltage vector is 1 + kappa * exp(-2jt): mu is its length, and F follows from its rotation."""
-    coefficients = run_js("() => coefficients(PLL)")
+    coefficients = run_js("(gains) => coefficients({ ...PLL, ...gains })", gains)
     C1, C2 = coefficients["C1"], coefficients["C2"]
 
     def rhs(time: float, state: State) -> State:
@@ -205,9 +228,10 @@ def test_coefficients_match_paper(run_js: RunJS) -> None:
 # ---------- Portrait against SciPy ----------
 
 
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 1.0, "ki": 20}])
 @pytest.mark.parametrize("kappa", [0.05, 0.1, 0.15])
-def test_separatrices_match_scipy(run_js: RunJS, kappa: float) -> None:
-    portrait = compute_portrait(run_js, kappa)
+def test_separatrices_match_scipy(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    portrait = compute_portrait(run_js, kappa, gains)
 
     def leave_strip(_t: float, state: np.ndarray) -> float:
         return abs(state[0]) - pi
@@ -222,13 +246,13 @@ def test_separatrices_match_scipy(run_js: RunJS, kappa: float) -> None:
     ]:
         points = portrait[name]["points"]
         solution = solve_ivp(
-            reference_system(run_js, kappa, side),
-            t_span=(0.0, -60.0),
+            reference_system(run_js, kappa, side, gains),
+            t_span=(0.0, -400.0),
             y0=points[0],
             events=leave_strip,
             rtol=1e-9,
             atol=1e-11,
-            max_step=0.1,
+            max_step=0.5,
         )
         assert solution.status == 1, f"{name} does not leave the strip"
         np.testing.assert_allclose(
@@ -236,50 +260,157 @@ def test_separatrices_match_scipy(run_js: RunJS, kappa: float) -> None:
         )
 
 
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, {"kp": 1.0, "ki": 20}, SLOW])
+@pytest.mark.parametrize("kappa", [0.0, 0.1, 0.3])
+def test_separatrices_start_along_saddle_direction(
+    run_js: RunJS, kappa: float, gains: Gains
+) -> None:
+    """The velocity at the start of the separatrix points to the saddle."""
+    portrait = compute_portrait(run_js, kappa, gains)
+    for name, side, saddle in [
+        ("slipUpper", "right", (pi, portrait["zPlus"])),
+        ("slipLower", "right", (-pi, portrait["zMinus"])),
+        ("lockinUpper", "left", (pi, portrait["zMinus"])),
+        ("lockinLower", "left", (-pi, portrait["zPlus"])),
+    ]:
+        offset = np.array(portrait[name]["points"][0]) - saddle
+        system = reference_system(run_js, kappa, side, gains)
+        velocity = np.array(system(0.0, tuple(saddle + offset)))
+        directions = offset / np.hypot(*offset), velocity / np.hypot(*velocity)
+        np.testing.assert_allclose(directions[1], -directions[0], atol=0.01)
+
+
 @pytest.mark.parametrize(
-    ("kappa", "expected"),
+    ("gains", "kappa", "expected"),
     [
-        (0.1, "TWO_SEPARATRICES"),  # Fig. 4a
-        (0.15, "ONE_SEPARATRIX"),  # Fig. 4b
-        (0.3, "NO_ESTIMATE"),
+        (OSCILLATORY, 0.1, "TWO_SEPARATRICES"),  # Fig. 4a
+        (OSCILLATORY, 0.15, "ONE_SEPARATRIX"),  # Fig. 4b
+        (OSCILLATORY, 0.3, "NO_ESTIMATE"),
+        (OVERDAMPED, 0.1, "TWO_SEPARATRICES"),  # Fig. 4c
+        (OVERDAMPED, 0.15, "ONE_SEPARATRIX"),  # Fig. 4d
+        (OVERDAMPED, 0.3, "NO_ESTIMATE"),
+        (SLOW, 0.2, "TWO_SEPARATRICES"),
     ],
 )
-def test_lockin_case(run_js: RunJS, kappa: float, expected: str) -> None:
+def test_lockin_case(
+    run_js: RunJS, gains: Gains, kappa: float, expected: str
+) -> None:
     assert run_js(
-        f"(kappa) => computePortrait(PLL, kappa).lockinCase === {expected}", kappa
+        f"([gains, kappa]) => computePortrait({{ ...PLL, ...gains }}, kappa).lockinCase === {expected}",
+        [gains, kappa],
     )
 
 
+def test_overdamped_portrait_matches_paper(run_js: RunJS) -> None:
+    """The heights of the curves above and below the origin, read off Fig. 4c."""
+    portrait = compute_portrait(run_js, 0.1, OVERDAMPED)
+    for name, expected in [
+        ("slipUpper", 0.97),
+        ("lockinUpper", 0.69),
+        ("lockinLower", -0.52),
+        ("slipLower", -1.05),
+    ]:
+        beta, zeta = np.array(portrait[name]["points"]).T
+        assert zeta[np.argmin(np.abs(beta))] == pytest.approx(expected, abs=0.02)
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED])
 @pytest.mark.parametrize("kappa", [0.05, 0.1, 0.15])
-def test_trajectory_matches_scipy(run_js: RunJS, kappa: float) -> None:
-    trajectory = compute_trajectory(run_js, kappa, START)
+def test_trajectory_matches_scipy(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    """It ends after the first forcing period that brings it close to the oscillation."""
+    trajectory = compute_trajectory(run_js, kappa, START, gains)
+    steady = compute_oscillation(run_js, kappa, gains)[0]
+    times = pi * np.arange(131)
     solution = solve_ivp(
-        forced_reference(run_js, kappa),
-        t_span=(0.0, run_js("() => T_TRAJECTORY")),
+        forced_reference(run_js, kappa, gains),
+        t_span=(0.0, times[-1]),
         y0=START,
+        t_eval=times,
         rtol=1e-9,
         atol=1e-11,
     )
-    np.testing.assert_allclose(trajectory[-1], solution.y[:, -1], atol=1e-4)
+    beta, zeta = solution.y - steady[:, np.newaxis]
+    settled = np.hypot(2 * np.sin(beta / 2), zeta) < 0.01
+    assert settled.any()
+    np.testing.assert_allclose(
+        trajectory[-1], solution.y[:, np.argmax(settled)], atol=1e-4
+    )
 
 
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, SLOW])
 @pytest.mark.parametrize("kappa", [0.05, 0.15, 0.3])
-def test_oscillation_matches_scipy(run_js: RunJS, kappa: float) -> None:
-    oscillation = compute_oscillation(run_js, kappa)
+def test_oscillation_matches_scipy(run_js: RunJS, kappa: float, gains: Gains) -> None:
+    """The PLL is started on the oscillation and has to follow it for many periods."""
+    oscillation = compute_oscillation(run_js, kappa, gains)
     solution = solve_ivp(
-        forced_reference(run_js, kappa),
+        forced_reference(run_js, kappa, gains),
         t_span=(0.0, 41 * pi),
-        y0=(0.0, 0.0),
+        y0=oscillation[0],
         t_eval=np.linspace(40 * pi, 41 * pi, 200),
         rtol=1e-9,
         atol=1e-11,
     )
     np.testing.assert_allclose(oscillation[0], solution.y[:, 0], atol=1e-4)
-    np.testing.assert_allclose(oscillation[-1], oscillation[0], atol=1e-4)  # closed
+    np.testing.assert_allclose(oscillation[-1], oscillation[0], atol=1e-6)  # closed
     for extremum in [np.min, np.max]:
         np.testing.assert_allclose(
             extremum(oscillation, axis=0), extremum(solution.y, axis=1), atol=1e-3
         )
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED])
+def test_oscillation_attracts(run_js: RunJS, gains: Gains) -> None:
+    solution = solve_ivp(
+        forced_reference(run_js, 0.15, gains), (0.0, 100 * pi), (0.0, 0.0), rtol=1e-9, atol=1e-11
+    )
+    steady = compute_oscillation(run_js, 0.15, gains)[0]
+    np.testing.assert_allclose(solution.y[:, -1], steady, atol=1e-4)
+
+
+# ---------- Characteristics of the tuning ----------
+
+
+@pytest.mark.parametrize("gains", [OSCILLATORY, OVERDAMPED, SLOW, {"kp": 0.2, "ki": 400}])
+def test_characteristics(run_js: RunJS, gains: Gains) -> None:
+    actual = run_js("(gains) => characteristics({ ...PLL, ...gains }, 0.1)", gains)
+    pll = run_js("(gains) => ({ ...PLL, ...gains })", gains)
+    K1, K2 = pll["kp"] * pll["voltage"], pll["ki"] * pll["voltage"]
+
+    # The poles of the closed loop are -damping * w +- w * sqrt(damping^2 - 1)
+    poles = np.roots([1, K1, K2])
+    natural_frequency = sqrt(abs(np.prod(poles)))
+    assert actual["damping"] == pytest.approx(-sum(poles).real / 2 / natural_frequency)
+    assert actual["qFactor"] == pytest.approx(1 / (2 * actual["damping"]))
+
+    def gain(frequency: float) -> float:
+        s = 2j * pi * frequency
+        return abs((K1 * s + K2) / (s**2 + K1 * s + K2))
+
+    bandwidth = actual["bandwidth"]
+    assert gain(bandwidth) == pytest.approx(1 / sqrt(2))
+    assert all(gain(f) < 1 / sqrt(2) for f in np.linspace(1.01, 20, 50) * bandwidth)
+
+
+@pytest.mark.parametrize("ki", [12.14, 17.0, 18.9, 21.0, 182.0])
+@pytest.mark.parametrize("kappa", [0.0, 0.1, 0.3])
+def test_type_follows_definition(run_js: RunJS, ki: float, kappa: float) -> None:
+    """Definition 1: the Q factor (8) is above or below 1/2 at all times."""
+    gains = {"ki": ki}
+    actual = run_js(
+        "([gains, kappa]) => characteristics({ ...PLL, ...gains }, kappa).type",
+        [gains, kappa],
+    )
+    C = run_js("(gains) => coefficients({ ...PLL, ...gains })", gains)
+    mu = np.abs(1 + kappa * np.exp(-2j * np.linspace(0, pi, 201)))
+    Q = np.sqrt(C["C2"] / (C["C1"] ** 2 * mu))
+    expected = (
+        "oscillatory"
+        if np.all(Q > 0.5)
+        else "overdamped"
+        if np.all(Q < 0.5)
+        else "intermediate"
+    )
+    assert actual == expected
 
 
 # ---------- Common sense ----------
@@ -348,24 +479,36 @@ def test_trajectory_settles_on_oscillation(run_js: RunJS, kappa: float) -> None:
     trajectory = compute_trajectory(run_js, kappa, START)
     domain = np.array(portrait["domain"])
     assert all(is_inside(point, domain) for point in trajectory)
-    oscillation = compute_oscillation(run_js, kappa)
-    end = trajectory[-60:]  # about one forcing period
-    for extremum in [np.min, np.max]:
-        np.testing.assert_allclose(
-            extremum(end, axis=0), extremum(oscillation, axis=0), atol=2e-3
-        )
+    steady = compute_oscillation(run_js, kappa)[0]
+    assert np.hypot(*(trajectory[-1] - steady)) < 0.01
 
 
+def test_endless_slipping_is_cut(run_js: RunJS) -> None:
+    trajectory = compute_trajectory(run_js, 0.1, (0.0, 2.8), {"kp": 0.2, "ki": 5})
+    assert trajectory[-1][0] == pytest.approx(39 * pi)
+    assert np.all(trajectory[:, 0] < 39 * pi + 1e-6)
+
+
+@pytest.mark.parametrize(
+    ("gains", "height"),  # of the interesting part of the portrait
+    [(OSCILLATORY, 2.4), (OVERDAMPED, 1.2), ({"kp": 1.0, "ki": 20}, 2.0)],
+)
 @pytest.mark.parametrize("kappa", [0.0, 0.05, 0.1, 0.15])
-def test_guarantees_hold(run_js: RunJS, kappa: float) -> None:
+def test_guarantees_hold(
+    run_js: RunJS, kappa: float, gains: Gains, height: float
+) -> None:
     """The PLL slips from everywhere in the slipping regions, and nowhere in the domain."""
-    starts = [(b, z) for b in np.linspace(-3, 3, 13) for z in np.linspace(-2.4, 2.4, 13)]
-    portrait = compute_portrait(run_js, kappa)
+    starts = [(b, z) for b in np.linspace(-3, 3, 13) for z in np.linspace(-height, height, 13)]
+    portrait = compute_portrait(run_js, kappa, gains)
     slip_regions = [np.array(region) for region in portrait["slipRegions"]]
     domain = np.array(portrait["domain"])
     slipped = run_js(
-        "([kappa, starts]) => starts.map((start) => countSlips(computeTrajectory(PLL, kappa, start)) > 0)",
-        [kappa, starts],
+        """([kappa, starts, gains]) => {
+            const pll = { ...PLL, ...gains };
+            const oscillation = computeOscillation(pll, kappa);
+            return starts.map((start) => countSlips(computeTrajectory(pll, kappa, start, oscillation)) > 0);
+        }""",
+        [kappa, starts, gains],
     )
     checked = 0
     for start, start_slipped in zip(starts, slipped):
@@ -392,8 +535,8 @@ def test_only_coefficients_matter(run_js: RunJS) -> None:
         )
 
 
-@pytest.mark.parametrize("ki", [20, 100, 182, 1000])
-@pytest.mark.parametrize("kp", [0.3, 0.483, 2.5])
+@pytest.mark.parametrize("ki", [5, 12.14, 60, 400])  # range of the sliders
+@pytest.mark.parametrize("kp", [0.2, 0.483, 1.5])
 def test_portrait_never_freezes(run_js: RunJS, kp: float, ki: float) -> None:
     """Computes and draws the portrait for the whole range of the unbalance slider."""
     count = run_js(
@@ -458,7 +601,8 @@ def test_spiraling_separatrix_is_cut(run_js: RunJS, kappa: float) -> None:
         kappa,
     )
     assert drawn[:-1] == points[: len(drawn) - 1]
-    first_passage = next(z for b, z in drawn if b > 0)
+    after = next(i for i, (b, _) in enumerate(drawn) if b > 0)
+    first_passage = np.interp(0, *np.transpose(drawn[after - 1 : after + 1]))
     assert drawn[-1][0] == 0
     assert first_passage < drawn[-1][1] < 0
 
@@ -473,6 +617,8 @@ def test_spiraling_separatrix_is_cut(run_js: RunJS, kappa: float) -> None:
         ([3, 3.2, 3, 0], 2),  # slips and returns
         ([pi, 3, 0], 0),
         ([-pi, -4], 1),
+        ([0, 6, 12, 5 * pi], 2),  # between two periods, should not hang
+        ([0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 39 * pi / 2], 10),
     ],
 )
 def test_count_slips(run_js: RunJS, phases: list[float], expected: int) -> None:
@@ -509,10 +655,39 @@ def test_outcome_fits_frame(
     assert 6 < frame_width - text_width < 36
 
 
-def test_unbalance_does_not_move_starting_point(page: Page) -> None:
+def test_sliders_update_page(page: Page) -> None:
+    def shown(name: str) -> str:
+        return page.locator(f"#{name}").inner_text()
+
+    names = ["kp-value", "ki-value", "unbalance-value", "voltage", "type", "q-factor"]
+    assert [shown(name) for name in names] == [
+        "0.483", "182", "10.0%", "325 V", "oscillatory", "1.55",
+    ]  # fmt: skip
+    assert [shown(name) for name in ["damping", "bandwidth", "c1", "c2"]] == [
+        "0.32", "65 Hz", "0.50", "0.60",
+    ]  # fmt: skip
+    before = page.locator("#portrait").inner_html()
+    page.locator("#ki").fill("1.085")
+    assert shown("ki-value") == "12.2"
+    assert shown("type") == "overdamped"
+    overdamped = page.locator("#portrait").inner_html()
+    assert overdamped != before
+    page.locator("#kp").fill("0.2")
+    assert shown("type") == "oscillatory"
+    assert page.locator("#portrait").inner_html() != overdamped
+
+
+def test_sliders_do_not_move_starting_point(page: Page) -> None:
     transforms = set()
-    for percent in ["0", "10", "20", "30"]:
-        page.locator("#unbalance").fill(percent)
+    for slider, value in [
+        ("#unbalance", "0"),
+        ("#unbalance", "30"),
+        ("#kp", "0.2"),
+        ("#kp", "1.5"),
+        ("#ki", "0.7"),
+        ("#ki", "2.6"),
+    ]:
+        page.locator(slider).fill(value)
         transforms.add(page.locator("#start").get_attribute("transform"))
     assert len(transforms) == 1
 

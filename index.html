@@ -9,10 +9,30 @@
 </head>
 <body>
 <h1>Portrait of SRF-PLL</h1>
-<p id="parameters"></p>
 
-<label for="unbalance"><span>Unbalance factor <i class="symbol">κ</i></span><output id="unbalance-value" for="unbalance"></output></label>
-<input id="unbalance" type="range" min="0" max="30" step="0.1" value="10">
+<div class="controls">
+  <div>
+    <label for="kp"><span>Proportional gain <i class="symbol">K</i><sub>p</sub></span><output id="kp-value" for="kp"></output></label>
+    <input id="kp" type="range" min="0.2" max="1.5" step="0.001" value="0.483">
+  </div>
+  <div>
+    <label for="ki"><span>Integral gain <i class="symbol">K</i><sub>i</sub></span><output id="ki-value" for="ki"></output></label>
+    <input id="ki" type="range" min="0.7" max="2.6" step="0.005" value="2.26">
+  </div>
+  <div class="wide">
+    <label for="unbalance"><span>Unbalance factor <i class="symbol">κ</i></span><output id="unbalance-value" for="unbalance"></output></label>
+    <input id="unbalance" type="range" min="0" max="30" step="0.1" value="10">
+  </div>
+</div>
+
+<dl class="characteristics">
+  <div><dt>Type</dt><dd id="type"></dd></div>
+  <div><dt>Q factor</dt><dd id="q-factor"></dd></div>
+  <div><dt>Damping factor</dt><dd id="damping"></dd></div>
+  <div><dt>Bandwidth (−3 dB)</dt><dd id="bandwidth"></dd></div>
+  <div><dt>Voltage <i class="symbol">V</i></dt><dd id="voltage"></dd></div>
+  <div><dt><i class="symbol">C</i><sub>1</sub>, <i class="symbol">C</i><sub>2</sub></dt><dd><span id="c1"></span>, <span id="c2"></span></dd></div>
+</dl>
 
 <svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta">
   <g id="portrait"></g>

@@ -6,7 +6,7 @@ import { ONE_SEPARATRIX, TWO_SEPARATRICES } from "./portrait.js";
 
 const PLOT = { left: 55, right: 630, top: 10, bottom: 505 }; // in SVG units
 const X_LIM = 4;
-export const Y_LIM = 2.8; // fixed, so that the plot does not rescale; fits the curves for any κ on the slider
+export const Y_LIM = 2.8; // fixed, so that the plot does not rescale; fits the curves unless the gains are high
 
 // Arrows are placed where a separatrix passes β = ±SEPARATRIX_ARROW...
 const SEPARATRIX_ARROW = 2.6;
@@ -19,6 +19,7 @@ const LAST_PASSAGE_UPPER = 2;
 const LAST_PASSAGE_LOWER = 3;
 
 const LOCKIN_LABEL_DISTANCE = 32; // from the top of the lock-in domain, in SVG units
+const MIN_LABEL_SPACE = 24; // height of a region that has room for a label, in SVG units
 
 // Label with the outcome of the trajectory, in SVG units
 const OUTCOME_DISTANCE = 18; // from the starting point
@@ -175,9 +176,17 @@ function drawSaddles(pen, { zPlus, zMinus }) {
 }
 
 function drawLabels(pen, { slipUpper, domain }) {
-  const top = (points) => range(points.map(([, z]) => z))[1];
-  let svg = pen.label([0, (top(slipUpper.points) + Y_LIM) / 2], "guaranteed slipping", "slip-text");
-  if (domain) svg += pen.text(pen.toX(0), pen.toY(top(domain)) + LOCKIN_LABEL_DISTANCE, "guaranteed lock-in", "lockin-text");
+  const topOf = (points) => Math.max(PLOT.top, pen.toY(range(points.map(([, z]) => z))[1])); // visible part
+  let svg = "";
+  const slipBottom = topOf(slipUpper.points);
+  if (slipBottom - PLOT.top > MIN_LABEL_SPACE) {
+    svg += pen.text(pen.toX(0), (PLOT.top + slipBottom) / 2, "guaranteed slipping", "slip-text");
+  }
+  if (domain) {
+    const top = topOf(domain);
+    const y = Math.min(top + LOCKIN_LABEL_DISTANCE, (top + pen.toY(0)) / 2); // above the oscillation
+    if (pen.toY(0) - top > MIN_LABEL_SPACE) svg += pen.text(pen.toX(0), y, "guaranteed lock-in", "lockin-text");
+  }
   return svg;
 }
 

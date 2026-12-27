@@ -1,7 +1,17 @@
 body { max-width: 640px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; color: #222; background: #fff; }
-h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
-p { margin-top: 0; color: #555; }
-label { display: flex; justify-content: space-between; }
+h1 { font-size: 1.4rem; margin-bottom: 0.75rem; }
+sub { line-height: 0; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
+.controls .wide { grid-column: 1 / -1; }
+.characteristics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem 2rem; margin: 0 0 1rem; font-size: 0.9rem; }
+.characteristics div { display: flex; justify-content: space-between; align-items: baseline; line-height: 1.4rem; }
+.characteristics dt { color: #555; }
+.characteristics dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .controls { grid-template-columns: 1fr; }
+  .characteristics { grid-template-columns: 1fr 1fr; gap: 0.35rem 1rem; }
+}
+label { display: flex; justify-content: space-between; align-items: baseline; }
 output { font-variant-numeric: tabular-nums; }
 input { width: 100%; margin: 0.5rem 0 1rem; accent-color: #2155cd; }
 svg { display: block; width: 100%; height: auto; overflow: visible; }
