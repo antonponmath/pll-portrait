@@ -135,11 +135,16 @@ export function countSlips(trajectory) {
   return slips;
 }
 
-// Trajectory of the actual time-varying PLL until it settles on the steady oscillation or slips too often
-export function computeTrajectory(pll, kappa, start, oscillation = computeOscillation(pll, kappa)) {
+// Trajectory of the actual time-varying PLL until it settles on the steady oscillation or slips too often.
+// startTime: normalized, the oscillation is given from t = 0
+export function computeTrajectory(
+  pll, kappa, start, oscillation = computeOscillation(pll, kappa), startTime = 0,
+) {
   const C = coefficients(pll);
-  const system = forcedSystem(C, kappa);
-  const [steadyPhase, steadyZeta] = oscillation[0];
+  const forced = forcedSystem(C, kappa);
+  const system = (t, state) => forced(startTime + t, state);
+  // The trajectory is compared with the oscillation once per period, at the same time as it starts
+  const [steadyPhase, steadyZeta] = integrate(forced, oscillation[0], startTime % FORCING_PERIOD).at(-1);
   const trajectory = [start];
   const lastSlip = (2 * MAX_SLIPS - 1) * Math.PI;
   let slipsTooOften = false;

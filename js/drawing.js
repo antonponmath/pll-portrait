@@ -22,7 +22,7 @@ const LOCKIN_LABEL_DISTANCE = 32; // from the top of the lock-in domain, in SVG 
 const MIN_LABEL_SPACE = 24; // height of a region that has room for a label, in SVG units
 
 // Label with the outcome of the trajectory, in SVG units
-const OUTCOME_DISTANCE = 18; // from the starting point
+const OUTCOME_DISTANCE = 15; // from the starting point, both horizontally and vertically
 const OUTCOME_CHARACTER = 8; // approximate width
 const OUTCOME_PADDING = 14;
 const OUTCOME_HEIGHT = 26;
@@ -211,7 +211,7 @@ function drawGrid({ toX, toY, yLim }) {
 function drawAxisLabels({ toX, toY, text, yLim }) {
   const pi = '<tspan class="symbol">π</tspan>';
   const { left, right, top, bottom } = PLOT;
-  const step = [0.1, 0.2, 0.5, 1].find((candidate) => yLim / candidate < 5.5) ?? 2;
+  const step = yLim < 1 ? 0.1 : 0.5; // all lines or the major ones, so that these always have labels
   const number = (value) => `${value < 0 ? "−" : ""}${Number(Math.abs(value).toFixed(1))}`;
   return [[-Math.PI, `−${pi}`], [0, "0"], [Math.PI, pi]].map(([b, label]) => text(toX(b), bottom + 18, label)).join("")
     + multiples(yLim, step).map((i) => text(left - 20, toY(i * step), number(i * step))).join("")
@@ -219,14 +219,14 @@ function drawAxisLabels({ toX, toY, text, yLim }) {
     + text(4, (top + bottom) / 2, "ζ", "symbol");
 }
 
-// Range of ζ that shows the curves and the starting point
-export function verticalLimit({ slipUpper, slipLower }, [, startZeta]) {
+// Range of ζ that shows the curves
+export function verticalLimit({ slipUpper, slipLower }) {
   const peak = Math.max(...[...slipUpper.points, ...slipLower.points].map(([, z]) => Math.abs(z)));
-  return Math.max(HEADROOM * peak, Math.abs(startZeta));
+  return HEADROOM * peak;
 }
 
 // Returns the pen, to convert between the plot and SVG coordinates
-export function render(portrait, oscillation, trajectory, yLim = verticalLimit(portrait, trajectory[0])) {
+export function render(portrait, oscillation, trajectory, yLim = verticalLimit(portrait)) {
   const pen = createPen(yLim);
 
   const { left, right, top, bottom } = PLOT;
@@ -256,16 +256,21 @@ function describeOutcome(slips) {
   return "slips a lot";
 }
 
-// Label next to the starting point, on the side opposite to the trajectory.
+// Label next to the starting point, diagonally opposite to where the trajectory goes.
 // The coordinates are relative to the starting point.
 export function drawOutcome(pen, trajectory, slips) {
-  const [b0] = trajectory[0];
-  const [b] = pointAtDistance(pen, trajectory, OUTCOME_CLEARANCE) ?? trajectory.at(-1);
-  const side = b > b0 ? -1 : 1;
+  const [b0, z0] = trajectory[0];
+  const [b, z] = pointAtDistance(pen, trajectory, OUTCOME_CLEARANCE) ?? trajectory.at(-1);
+  const sideX = b > b0 ? -1 : 1;
+  let sideY = z > z0 ? 1 : -1; // +1 is below
+  const farEdge = pen.toY(z0) + sideY * (OUTCOME_DISTANCE + OUTCOME_HEIGHT);
+  if (farEdge < PLOT.top || farEdge > PLOT.bottom) sideY = -sideY; // stays in the plot
   const outcome = describeOutcome(slips);
   const width = outcome.length * OUTCOME_CHARACTER + OUTCOME_PADDING;
-  const center = side * (OUTCOME_DISTANCE + width / 2);
-  return `<line x2="${side * OUTCOME_DISTANCE}"/>`
-    + `<rect x="${center - width / 2}" y="${-OUTCOME_HEIGHT / 2}" width="${width}" height="${OUTCOME_HEIGHT}" rx="4"/>`
-    + pen.text(center, 1, outcome, slips ? "slipped" : "locked-in");
+  const x = sideX * (OUTCOME_DISTANCE + width / 2);
+  const y = sideY * (OUTCOME_DISTANCE + OUTCOME_HEIGHT / 2);
+  const stemEnd = OUTCOME_DISTANCE + 1; // at the rounded corner
+  return `<line x2="${sideX * stemEnd}" y2="${sideY * stemEnd}"/>`
+    + `<rect x="${x - width / 2}" y="${y - OUTCOME_HEIGHT / 2}" width="${width}" height="${OUTCOME_HEIGHT}" rx="4"/>`
+    + pen.text(x, y + 1, outcome, slips ? "slipped" : "locked-in");
 }

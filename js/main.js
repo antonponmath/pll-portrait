@@ -10,6 +10,7 @@ const outcome = document.getElementById("outcome");
 const proportionalGain = document.getElementById("kp"); // the sliders of the gains
 const integralGain = document.getElementById("ki"); // set their decimal logarithms
 const unbalance = document.getElementById("unbalance");
+const startTime = document.getElementById("start-time"); // in ms
 
 let start = [-2, 0.2]; // starting point (β, ζ) of the trajectory
 let startWasMoved = false;
@@ -21,6 +22,7 @@ let yLim; // range of ζ in the plot, does not change while the starting point i
 let pen; // of the last drawing
 let grabOffset; // from the pointer to the starting point, in SVG units
 
+const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
 const show = (id, text) => { document.getElementById(id).textContent = text; };
 
 function updateParameters() {
@@ -39,12 +41,15 @@ function updateParameters() {
 
   portrait = computePortrait(pll, kappa);
   oscillation = computeOscillation(pll, kappa);
-  yLim = verticalLimit(portrait, start);
+  yLim = verticalLimit(portrait);
+  start = [start[0], clamp(start[1], yLim)]; // the edge of the plot pushes the starting point
   updateTrajectory();
 }
 
 function updateTrajectory() {
-  const trajectory = computeTrajectory(pll, kappa, start, oscillation);
+  const milliseconds = Number(startTime.value);
+  show("start-time-value", `${milliseconds.toFixed(1)} ms`);
+  const trajectory = computeTrajectory(pll, kappa, start, oscillation, PLL.frequency * milliseconds / 1000);
   pen = render(portrait, oscillation, trajectory, yLim);
   startHandle.setAttribute("transform", `translate(${pen.toX(start[0])} ${pen.toY(start[1])})`);
   if (startWasMoved) outcome.innerHTML = drawOutcome(pen, trajectory, countSlips(trajectory));
@@ -63,7 +68,6 @@ function drag(event) {
   if (!startHandle.hasPointerCapture(event.pointerId)) return;
   const { x, y } = pointerPosition(event);
   const [b, z] = pen.fromXY(x + grabOffset[0], y + grabOffset[1]);
-  const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
   start = [clamp(b, Math.PI), clamp(z, yLim)];
   startWasMoved = true;
   hint.remove(); // for good
@@ -74,9 +78,11 @@ show("voltage", `${PLL.voltage} V`);
 drawTicks(proportionalGain, { from: 0.05, to: 0.6, labels: [0.05, 0.1, 0.2, 0.3, 0.6], logarithmic: true });
 drawTicks(integralGain, { from: 1, to: 200, labels: [1, 2, 5, 10, 20, 50, 100, 200], logarithmic: true });
 drawTicks(unbalance, { from: 0, to: 30, step: 1, labels: [0, 5, 10, 15, 20, 25, 30], unit: "%" });
+drawTicks(startTime, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: " ms" });
 for (const slider of [proportionalGain, integralGain, unbalance]) {
   slider.addEventListener("input", updateParameters); // fires during dragging
 }
+startTime.addEventListener("input", updateTrajectory);
 startHandle.addEventListener("pointerdown", grab);
 startHandle.addEventListener("pointermove", drag);
 updateParameters();
