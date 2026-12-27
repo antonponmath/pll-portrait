@@ -28,13 +28,13 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
 text { font-size: 15px; fill: #222; text-anchor: middle; dominant-baseline: middle; }
 .symbol { font-family: "Times New Roman", serif; font-style: italic; font-size: 18px; }
 .slip-text { fill: #b70404; }
-.lockin-text, .lost-text, .hint text { paint-order: stroke; stroke-width: 4; stroke-linejoin: round; }
+.lockin-text, .hint text { paint-order: stroke; stroke-width: 4; stroke-linejoin: round; }
 .lockin-text { fill: #2155cd; stroke: #d3ddf5; }
-.lost-text { fill: #2155cd; stroke: #f1f1f1; }
 .hint, .outcome { pointer-events: none; }
 .hint text { fill: #000; stroke: #d3ddf5; }
 .hint line { stroke: #000; stroke-width: 1.2; }
 .outcome rect { fill: #fff; stroke: #999; }
 .outcome line { stroke: #999; stroke-width: 2.5; }
+.outcome text { font-weight: bold; }
 .outcome .locked-in { fill: #2155cd; }
 .outcome .slipped { fill: #b70404; }

@@ -1,6 +1,6 @@
 // Draws the phase portrait as SVG
 
-import { NO_ESTIMATE, ONE_SEPARATRIX, TWO_SEPARATRICES } from "./portrait.js";
+import { NO_EXIT, ONE_SEPARATRIX, TWO_SEPARATRICES } from "./portrait.js";
 
 // ---------- Layout ----------
 
@@ -13,12 +13,16 @@ const SEPARATRIX_ARROW = 2.6;
 // ...or, on the trajectory, at this distance from the starting point, in SVG units
 const TRAJECTORY_ARROW = 80;
 
-const NO_ESTIMATE_LABEL = [0, -1.4]; // [β, ζ]
+// Separatrices that never leave the strip spiral around the origin. They are drawn up to this
+// number of turns and vanish during the second half.
+const MAX_TURNS = 2;
+const FADING_STEPS = 40;
+
 const LOCKIN_LABEL_DISTANCE = 32; // from the top of the lock-in domain, in SVG units
 
 // Label with the outcome of the trajectory, in SVG units
 const OUTCOME_DISTANCE = 18; // from the starting point
-const OUTCOME_WIDTH = 76;
+const OUTCOME_WIDTH = 80;
 const OUTCOME_HEIGHT = 26;
 const OUTCOME_CLEARANCE = 60; // the label avoids the trajectory within this distance
 
@@ -43,7 +47,7 @@ function createPen(yLim) {
       (bottom - y) / (bottom - top) * 2 * yLim - yLim,
     ],
     text,
-    line: (points, cls) => `<path class="${cls}" d="${path(points)}"/>`,
+    line: (points, cls, attributes = "") => `<path class="${cls}" ${attributes} d="${path(points)}"/>`,
     area: (points, cls) => `<path class="${cls}" d="${path(points)}Z"/>`,
     dot: ([b, z], cls, radius) => `<circle class="${cls}" cx="${toX(b)}" cy="${toY(z)}" r="${radius}"/>`,
     label: ([b, z], content, cls) => text(toX(b), toY(z), content, cls),
@@ -108,11 +112,45 @@ function drawSlipSeparatrices(pen, { slipUpper, slipLower }) {
     + separatrixArrow(pen, slipLower, SEPARATRIX_ARROW, +1, cls);
 }
 
+function drawLockinSeparatrix(pen, { points, exit }, cls) {
+  if (exit !== NO_EXIT) return pen.line(points, cls);
+  let length = 0; // in SVG units, continues the dots from piece to piece
+  return fadeSpiral(points).map(({ piece, opacity }) => {
+    const svg = pen.line(piece, cls, `stroke-opacity="${opacity.toFixed(3)}" stroke-dashoffset="${length.toFixed(2)}"`);
+    for (let i = 1; i < piece.length; i++) {
+      length += Math.hypot(pen.toX(piece[i][0]) - pen.toX(piece[i - 1][0]), pen.toY(piece[i][1]) - pen.toY(piece[i - 1][1]));
+    }
+    return svg;
+  }).join("");
+}
+
+// Cuts a spiral around the origin into pieces of decreasing opacity
+export function fadeSpiral(points) {
+  const turns = [0]; // at each point
+  for (let i = 1; i < points.length; i++) {
+    const [[b1, z1], [b2, z2]] = [points[i - 1], points[i]];
+    turns.push(turns[i - 1] + Math.atan2(b1 * z2 - z1 * b2, b1 * b2 + z1 * z2) / (2 * Math.PI));
+  }
+  const end = Math.min(Math.max(...turns.map(Math.abs)), MAX_TURNS);
+  const stepAt = (i) => Math.max(0, Math.ceil((Math.abs(turns[i]) / end * 2 - 1) * FADING_STEPS));
+  const pieces = [];
+  let step = 0;
+  let first = 0;
+  for (let i = 1; i <= points.length; i++) {
+    if (i < points.length && stepAt(i) <= step) continue;
+    if (i - first > 1) pieces.push({ piece: points.slice(first, i), opacity: 1 - step / FADING_STEPS });
+    if (i === points.length || stepAt(i) >= FADING_STEPS) break; // invisible from here on
+    step = stepAt(i);
+    first = i - 1; // the pieces touch
+  }
+  return pieces;
+}
+
 function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }) {
   const cls = "lockin-line";
   const upperIsBound = lockinCase === TWO_SEPARATRICES;
-  let svg = pen.line(lockinUpper.points, upperIsBound ? cls : `${cls} dotted`)
-    + pen.line(lockinLower.points, cls);
+  let svg = drawLockinSeparatrix(pen, lockinUpper, upperIsBound ? cls : `${cls} dotted`)
+    + drawLockinSeparatrix(pen, lockinLower, cls);
   if (upperIsBound) {
     svg += separatrixArrow(pen, lockinUpper, SEPARATRIX_ARROW, -1, cls)
       + separatrixArrow(pen, lockinUpper, -SEPARATRIX_ARROW, -1, cls);
@@ -161,13 +199,10 @@ function drawSaddles(pen, { zPlus, zMinus }) {
   return [-Math.PI, Math.PI].map((b) => pen.dot([b, zPlus], "saddle", 5) + pen.dot([b, zMinus], "saddle", 5)).join("");
 }
 
-function drawLabels(pen, { slipUpper, domain, lockinCase }) {
+function drawLabels(pen, { slipUpper, domain }) {
   const top = (points) => range(points.map(([, z]) => z))[1];
   let svg = pen.label([0, (top(slipUpper.points) + pen.yLim) / 2], "guaranteed slipping", "slip-text");
   if (domain) svg += pen.text(pen.toX(0), pen.toY(top(domain)) + LOCKIN_LABEL_DISTANCE, "guaranteed lock-in", "lockin-text");
-  if (lockinCase === NO_ESTIMATE) {
-    svg += pen.label(NO_ESTIMATE_LABEL, "phase lock may be lost", "lost-text");
-  }
   return svg;
 }
 

@@ -447,6 +447,22 @@ def test_coinciding_separatrices_are_drawn_once(page: Page) -> None:
     assert count("lockin-line") > 0
 
 
+@pytest.mark.parametrize("kappa", [0.193, 0.2, 0.22, 0.25, 0.3])
+def test_spiraling_separatrix_fades(run_js: RunJS, kappa: float) -> None:
+    pieces = run_js(
+        "(kappa) => fadeSpiral(computePortrait(PLL, kappa).lockinLower.points)", kappa
+    )
+    opacities = [piece["opacity"] for piece in pieces]
+    assert opacities[0] == 1
+    assert np.all(np.diff(opacities) < 0)
+    assert 0 < opacities[-1] < 0.15
+    for piece, following in zip(pieces, pieces[1:]):
+        assert piece["piece"][-1] == following["piece"][0]  # no gaps
+    points = np.concatenate([piece["piece"] for piece in pieces])
+    angles = np.unwrap(np.arctan2(points[:, 1], points[:, 0]))
+    assert abs(angles[-1] - angles[0]) <= 2 * 2 * pi
+
+
 def test_separatrix_arrows_converge(page: Page) -> None:
     def arrows(cls: str, percent: str) -> np.ndarray:
         """Sorted rows (x, y, angle)."""

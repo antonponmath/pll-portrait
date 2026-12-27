@@ -14,7 +14,7 @@ const FAR = 100; // ζ far outside of the plot, to close the slipping regions
 // Side on which a separatrix leaves the strip |β| < π in reverse time
 const EXIT_LEFT = "exit left";
 const EXIT_RIGHT = "exit right";
-const NO_EXIT = "no exit";
+export const NO_EXIT = "no exit";
 
 // What bounds the estimate of the lock-in domain
 export const TWO_SEPARATRICES = "two separatrices"; // Fig. 4a
