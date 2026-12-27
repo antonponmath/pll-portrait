@@ -10,6 +10,8 @@
 <body>
 <h1>Portrait of SRF-PLL</h1>
 
+<p>Peak nominal voltage <span id="voltage"></span></p>
+
 <div class="controls">
   <div>
     <label for="kp"><span>Proportional gain <i class="symbol">K</i><sub>p</sub></span><output id="kp-value" for="kp"></output></label>
@@ -26,12 +28,8 @@
 </div>
 
 <dl class="characteristics">
-  <div><dt>Type</dt><dd id="type"></dd></div>
-  <div><dt>Q factor</dt><dd id="q-factor"></dd></div>
-  <div><dt>Damping factor</dt><dd id="damping"></dd></div>
-  <div><dt>Bandwidth (−3 dB)</dt><dd id="bandwidth"></dd></div>
-  <div><dt>Voltage <i class="symbol">V</i></dt><dd id="voltage"></dd></div>
-  <div><dt><i class="symbol">C</i><sub>1</sub>, <i class="symbol">C</i><sub>2</sub></dt><dd><span id="c1"></span>, <span id="c2"></span></dd></div>
+  <dt>Damping factor</dt><dd id="damping"></dd>
+  <dt>Bandwidth (−3 dB)</dt><dd id="bandwidth"></dd>
 </dl>
 
 <svg id="plot" viewBox="0 0 640 560" role="img" aria-label="Phase portrait: relative frequency error zeta against phase error beta">

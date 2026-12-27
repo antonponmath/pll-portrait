@@ -3,17 +3,15 @@ h1 { font-size: 1.4rem; margin-bottom: 0.75rem; }
 sub { line-height: 0; }
 .controls { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
 .controls .wide { grid-column: 1 / -1; }
-.characteristics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem 2rem; margin: 0 0 1rem; font-size: 0.9rem; }
-.characteristics div { display: flex; justify-content: space-between; align-items: baseline; line-height: 1.4rem; }
-.characteristics dt { color: #555; }
+p { margin: 0 0 0.75rem; }
+.characteristics { display: grid; grid-template-columns: max-content auto; gap: 0.35rem 1.5rem; margin: 0 0 1rem; }
 .characteristics dd { margin: 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) {
   .controls { grid-template-columns: 1fr; }
-  .characteristics { grid-template-columns: 1fr 1fr; gap: 0.35rem 1rem; }
 }
 label { display: flex; justify-content: space-between; align-items: baseline; }
 output { font-variant-numeric: tabular-nums; }
-input { width: 100%; margin: 0.5rem 0 1rem; accent-color: #2155cd; }
+input { width: 100%; margin: 0.5rem 0 1rem; accent-color: #555; }
 svg { display: block; width: 100%; height: auto; overflow: visible; }
 .background { fill: #f1f1f1; }
 .grid-minor { stroke: #222; stroke-opacity: 0.08; }

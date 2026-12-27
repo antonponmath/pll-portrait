@@ -17,9 +17,9 @@ export function coefficients({ kp, ki, voltage, frequency }) {
 // Types of the PLL, Definition 1 in the paper
 export const OSCILLATORY = "oscillatory";
 export const OVERDAMPED = "overdamped";
-export const INTERMEDIATE = "intermediate"; // alternates between the two during a forcing period
+export const TIME_VARYING = "time-varying"; // alternates between the two during a forcing period
 
-// Q factor, damping factor and bandwidth describe the linearized PLL under balanced voltage. Its
+// Damping factor and bandwidth describe the linearized PLL under balanced voltage. Its
 // closed loop from the grid phase to the PLL phase is (C1 s + C2) / (s² + C1 s + C2).
 export function characteristics(pll, kappa) {
   const { C1, C2 } = coefficients(pll);
@@ -30,8 +30,8 @@ export function characteristics(pll, kappa) {
   // Equation (8): the unbalance varies the Q factor between these values
   const qMin = qFactor / Math.sqrt(1 + kappa);
   const qMax = qFactor / Math.sqrt(1 - kappa);
-  const type = qMin > 1 / 2 ? OSCILLATORY : qMax < 1 / 2 ? OVERDAMPED : INTERMEDIATE;
-  return { qFactor, damping, bandwidth, type };
+  const type = qMin > 1 / 2 ? OSCILLATORY : qMax < 1 / 2 ? OVERDAMPED : TIME_VARYING;
+  return { damping, bandwidth, type };
 }
 
 // ---------- Model: PLL under unbalanced voltage (2), (4) ----------

@@ -11,7 +11,7 @@ export const Y_LIM = 2.8; // fixed, so that the plot does not rescale; fits the 
 // Arrows are placed where a separatrix passes β = ±SEPARATRIX_ARROW...
 const SEPARATRIX_ARROW = 2.6;
 // ...or, on the trajectory, at this distance from the starting point, in SVG units
-const TRAJECTORY_ARROW = 80;
+const TRAJECTORY_ARROW = 40;
 
 // A separatrix that never leaves the strip spirals. It is drawn until it comes close to a separatrix
 // (itself or the other one) and passes β = 0 there, which is this passage counted from its start.

@@ -380,7 +380,6 @@ def test_characteristics(run_js: RunJS, gains: Gains) -> None:
     poles = np.roots([1, K1, K2])
     natural_frequency = sqrt(abs(np.prod(poles)))
     assert actual["damping"] == pytest.approx(-sum(poles).real / 2 / natural_frequency)
-    assert actual["qFactor"] == pytest.approx(1 / (2 * actual["damping"]))
 
     def gain(frequency: float) -> float:
         s = 2j * pi * frequency
@@ -408,7 +407,7 @@ def test_type_follows_definition(run_js: RunJS, ki: float, kappa: float) -> None
         if np.all(Q > 0.5)
         else "overdamped"
         if np.all(Q < 0.5)
-        else "intermediate"
+        else "time-varying"
     )
     assert actual == expected
 
@@ -659,21 +658,18 @@ def test_sliders_update_page(page: Page) -> None:
     def shown(name: str) -> str:
         return page.locator(f"#{name}").inner_text()
 
-    names = ["kp-value", "ki-value", "unbalance-value", "voltage", "type", "q-factor"]
-    assert [shown(name) for name in names] == [
-        "0.483", "182", "10.0%", "325 V", "oscillatory", "1.55",
-    ]  # fmt: skip
-    assert [shown(name) for name in ["damping", "bandwidth", "c1", "c2"]] == [
-        "0.32", "65 Hz", "0.50", "0.60",
-    ]  # fmt: skip
+    names = ["kp-value", "ki-value", "unbalance-value", "voltage"]
+    assert [shown(name) for name in names] == ["0.483", "182", "10.0%", "325 V"]
+    assert shown("damping") == "0.32 (oscillatory type)"
+    assert shown("bandwidth") == "65 Hz"
     before = page.locator("#portrait").inner_html()
     page.locator("#ki").fill("1.085")
     assert shown("ki-value") == "12.2"
-    assert shown("type") == "overdamped"
+    assert shown("damping") == "1.25 (overdamped type)"
     overdamped = page.locator("#portrait").inner_html()
     assert overdamped != before
     page.locator("#kp").fill("0.2")
-    assert shown("type") == "oscillatory"
+    assert shown("damping") == "0.52 (oscillatory type)"
     assert page.locator("#portrait").inner_html() != overdamped
 
 
@@ -736,7 +732,7 @@ def test_trajectory_arrow_moves_smoothly(run_js: RunJS, zeta: float) -> None:
             zeta,
         )
     )
-    np.testing.assert_allclose(np.hypot(arrows[:, 0], arrows[:, 1]), 80, atol=0.5)
+    np.testing.assert_allclose(np.hypot(arrows[:, 0], arrows[:, 1]), 40, atol=0.5)
     steps = np.abs(np.diff(arrows, axis=0))
     assert np.all(steps[:, :2] < 1)  # SVG units, the start moves by 0.36
     assert np.all(steps[:, 2] < np.radians(1))

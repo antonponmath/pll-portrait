@@ -1,5 +1,5 @@
 import { Y_LIM, drawOutcome, render } from "./drawing.js";
-import { PLL, characteristics, coefficients } from "./model.js";
+import { PLL, characteristics } from "./model.js";
 import { computeOscillation, computePortrait, computeTrajectory, countSlips } from "./portrait.js";
 
 const plot = document.getElementById("plot");
@@ -31,14 +31,9 @@ function updateParameters() {
   integralGain.setAttribute("aria-valuetext", ki);
   show("unbalance-value", `${(100 * kappa).toFixed(1)}%`);
 
-  const { C1, C2 } = coefficients(pll);
-  const { qFactor, damping, bandwidth, type } = characteristics(pll, kappa);
-  show("c1", C1.toFixed(2));
-  show("c2", C2.toPrecision(2));
-  show("q-factor", qFactor.toFixed(2));
-  show("type", type);
+  const { damping, bandwidth, type } = characteristics(pll, kappa);
+  show("damping", `${damping.toFixed(2)} (${type} type)`);
   show("bandwidth", `${bandwidth.toFixed(0)} Hz`);
-  show("damping", damping.toFixed(2));
 
   portrait = computePortrait(pll, kappa);
   oscillation = computeOscillation(pll, kappa);
