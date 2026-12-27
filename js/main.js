@@ -10,7 +10,11 @@ const outcome = document.getElementById("outcome");
 const proportionalGain = document.getElementById("kp");
 const integralGain = document.getElementById("ki"); // the slider sets its decimal logarithm
 const unbalance = document.getElementById("unbalance");
-const startTime = document.getElementById("start-time"); // in ms, within one forcing period
+const startTimeSlider = document.getElementById("start-time");
+const playButton = document.getElementById("play");
+
+const FORCING_PERIOD = 10; // in ms, the starting time is within it
+const PLAY_SPEED = 2; // ms of the starting time per second
 
 // Similar to Fig. 4a-d in the paper, with rounded gains. There, kp is 0.483, ki is 182 in a, b and 12.1 in c, d.
 const PRESETS = {
@@ -22,6 +26,8 @@ const PRESETS = {
 
 let start = [-2, 0.2]; // starting point (β, ζ) of the trajectory
 let startWasMoved = false;
+let startTime = 0; // of the trajectory, in ms
+let animation = null; // request of the next frame while playing
 let pll;
 let kappa;
 let portrait;
@@ -62,12 +68,43 @@ function applyPreset({ kp, ki, percent }) {
 }
 
 function updateTrajectory() {
-  const milliseconds = Number(startTime.value);
-  show("start-time-value", `${milliseconds.toFixed(1)} ms`);
-  const trajectory = computeTrajectory(pll, kappa, start, oscillation, PLL.frequency * milliseconds / 1000);
+  show("start-time-value", `${startTime.toFixed(1)} ms`);
+  const trajectory = computeTrajectory(pll, kappa, start, oscillation, PLL.frequency * startTime / 1000);
   pen = render(portrait, oscillation, trajectory, yLim);
   startHandle.setAttribute("transform", `translate(${pen.toX(start[0])} ${pen.toY(start[1])})`);
   if (startWasMoved) outcome.innerHTML = drawOutcome(pen, trajectory, countSlips(trajectory));
+}
+
+// Cycles the starting time until paused
+function play() {
+  let last = performance.now();
+  const step = (now) => {
+    const seconds = Math.min(Math.max(now - last, 0) / 1000, 0.1); // no jump after the page was hidden
+    last = now;
+    startTime = (startTime + PLAY_SPEED * seconds) % FORCING_PERIOD;
+    startTimeSlider.value = startTime;
+    updateTrajectory();
+    animation = requestAnimationFrame(step);
+  };
+  animation = requestAnimationFrame(step);
+  showPlaying(true);
+}
+
+function pause() {
+  cancelAnimationFrame(animation);
+  animation = null;
+  showPlaying(false);
+}
+
+function showPlaying(playing) {
+  playButton.classList.toggle("playing", playing);
+  playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+}
+
+function setStartTime() {
+  pause();
+  startTime = Number(startTimeSlider.value);
+  updateTrajectory();
 }
 
 const pointerPosition = (event) =>
@@ -93,14 +130,15 @@ show("voltage", `${PLL.voltage} V`);
 drawTicks(proportionalGain, { from: 0.1, to: 0.5, step: 0.02, labels: [0.1, 0.2, 0.3, 0.4, 0.5] });
 drawTicks(integralGain, { from: 1, to: 100, labels: [1, 2, 5, 10, 20, 50, 100], logarithmic: true });
 drawTicks(unbalance, { from: 0, to: 20, step: 1, labels: [0, 5, 10, 15, 20], unit: "%" });
-drawTicks(startTime, { from: 0, to: 10, step: 0.5, labels: [0, 2, 4, 6, 8, 10], unit: " ms" });
+drawTicks(startTimeSlider, { from: 0, to: FORCING_PERIOD, step: 0.5, labels: [0, 2, 4, 6, 8, 10] });
 for (const slider of [proportionalGain, integralGain, unbalance]) {
   slider.addEventListener("input", updateParameters); // fires during dragging
 }
 for (const button of document.querySelectorAll(".presets button")) {
   button.addEventListener("click", () => applyPreset(PRESETS[button.value]));
 }
-startTime.addEventListener("input", updateTrajectory);
+startTimeSlider.addEventListener("input", setStartTime);
+playButton.addEventListener("click", () => (animation === null ? play() : pause()));
 startHandle.addEventListener("pointerdown", grab);
 startHandle.addEventListener("pointermove", drag);
 updateParameters();

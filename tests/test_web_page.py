@@ -725,6 +725,34 @@ def test_starting_time_changes_only_trajectory(page: Page) -> None:
     assert drawn(others) == rest
 
 
+def test_play_cycles_starting_time(page: Page) -> None:
+    def shown_time() -> float:
+        return float(page.locator("#start-time-value").inner_text().removesuffix(" ms"))
+
+    def trajectory() -> str:
+        return page.locator("#portrait .trajectory").first.get_attribute("d")
+
+    slider = page.locator("#start-time")
+    slider.fill("9.5")
+    before = trajectory()
+    page.get_by_role("button", name="Play").click()
+    page.wait_for_function("Number(document.getElementById('start-time').value) < 5")  # wraps
+    page.wait_for_function("Number(document.getElementById('start-time').value) > 0.3")
+    assert trajectory() != before
+    page.locator(".presets button").first.click()  # does not stop it
+    page.get_by_role("button", name="Pause").click()
+    paused = shown_time()
+    assert paused == pytest.approx(float(slider.input_value()), abs=0.11)
+    page.wait_for_timeout(200)
+    assert shown_time() == paused
+
+    page.get_by_role("button", name="Play").click()
+    slider.fill("3")  # moving the slider pauses
+    page.wait_for_timeout(200)
+    assert shown_time() == 3.0
+    assert page.get_by_role("button", name="Play").count() == 1
+
+
 def test_forcing_period_is_10_ms(run_js: RunJS) -> None:
     trajectories = [
         compute_trajectory(run_js, 0.1, START, start_time=time) for time in [0.0, pi, 2 * pi]
@@ -979,9 +1007,9 @@ def test_presets_replicate_paper(
 
 
 def test_table_lines_are_equally_spaced(page: Page) -> None:
-    names = page.locator(".parameters > label, .parameters > span:not([id])").all()
+    names = page.locator(".parameters > label, .parameters > span:not([id]), .presets > span").all()
     tops = [name.bounding_box()["y"] for name in names]
-    assert len(tops) == 6
+    assert len(tops) == 7  # with the presets
     np.testing.assert_allclose(np.diff(tops), tops[1] - tops[0], atol=0.5)
 
 
