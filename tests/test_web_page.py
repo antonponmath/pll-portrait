@@ -1042,6 +1042,22 @@ def test_presets_replicate_paper(
     assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
 
 
+def test_preset_hints_appear_at_once(page: Page) -> None:
+    def hints() -> list[str]:
+        buttons = page.locator(".presets button")
+        return buttons.evaluate_all(
+            "(buttons) => buttons.map((button) => getComputedStyle(button, '::after').content)"
+        )
+
+    assert hints() == ["none"] * 4
+    page.locator(".presets button").nth(2).hover()
+    shown = hints()
+    assert shown[2] == '"Overdamped type, two separatrices bound the lock-in domain"'
+    assert shown[:2] + shown[3:] == ["none"] * 3
+    page.mouse.move(0, 0)
+    assert hints() == ["none"] * 4
+
+
 def test_table_lines_are_evenly_spaced(page: Page) -> None:
     names = page.locator(".parameters > label, .parameters > span:not([id])").all()
     steps = np.diff([name.bounding_box()["y"] for name in names])
