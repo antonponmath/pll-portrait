@@ -795,7 +795,6 @@ def test_sliders_update_page(page: Page) -> None:
     assert [shown(name) for name in names] == ["0.3", "10", "5.0%", "325 V"]
     table = page.locator(".parameters")
     assert table.locator("> label, > span:not([id])").all_inner_texts() == [
-        "Peak nominal voltage",
         "Proportional gain",
         "Integral gain",
         "Unbalance factor",
@@ -803,6 +802,7 @@ def test_sliders_update_page(page: Page) -> None:
         "Natural frequency",
         "Bandwidth (−3 dB)",
     ]
+    assert page.locator("p").inner_text() == "Peak nominal voltage 325 V"
     assert page.locator(".starting-time label").inner_text() == "Starting time: 0.0 ms"
     assert shown("damping") == "0.86 (oscillatory type)"
     assert shown("natural-frequency") == "9 Hz"
@@ -1009,11 +1009,13 @@ def test_presets_replicate_paper(
     assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
 
 
-def test_table_lines_are_equally_spaced(page: Page) -> None:
-    names = page.locator(".parameters > label, .parameters > span:not([id]), .presets > span").all()
-    tops = [name.bounding_box()["y"] for name in names]
-    assert len(tops) == 8  # with the presets
-    np.testing.assert_allclose(np.diff(tops), tops[1] - tops[0], atol=0.5)
+def test_table_lines_are_evenly_spaced(page: Page) -> None:
+    names = page.locator(".parameters > label, .parameters > span:not([id])").all()
+    steps = np.diff([name.bounding_box()["y"] for name in names])
+    assert len(steps) == 5
+    np.testing.assert_allclose(steps[:3], steps[0], atol=0.5)  # after the sliders
+    np.testing.assert_allclose(steps[3:], steps[-1], atol=0.5)
+    assert steps[-1] < 0.6 * steps[0]
 
 
 def test_dragging_starting_point_updates_plot(page: Page) -> None:
