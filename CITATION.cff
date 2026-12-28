@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: If you use this simulation in your work, please cite the paper it is based on.
+title: SRF-PLL Portrait
+type: software
+authors:
+  - alias: antonponmath
+url: https://antonponmath.github.io/pll-portrait/
+repository-code: https://github.com/antonponmath/pll-portrait
+license: MIT
+preferred-citation:
+  type: article
+  title: Nonlinear analysis of the synchronous reference frame phase-locked loop under unbalanced grid voltage
+  authors:
+    - family-names: Ponomarev
+      given-names: Anton
+    - family-names: Hagenmeyer
+      given-names: Veit
+    - family-names: Gröll
+      given-names: Lutz
+  journal: Nonlinear Dynamics
+  volume: 112
+  issue: 11
+  start: 9225
+  end: 9243
+  year: 2024
+  doi: 10.1007/s11071-024-09532-9
