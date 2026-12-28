@@ -27,7 +27,7 @@ uv run pytest
 
 ## To cite
 
-If you use this simulation in your work, please cite the paper [[1]](#1). *Cite this repository* in the sidebar on GitHub gives you its BibTeX entry.
+If you use this simulation in your work, please cite the paper [[1]](#1).
 
 ## License
 
