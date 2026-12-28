@@ -4,7 +4,9 @@ Live at [GitHub&nbsp;Pages](https://antonponmath.github.io/pll-portrait/).
 
 The *synchronous reference frame phase-locked loop* (SRF-PLL) under unbalanced voltage at 50&nbsp;Hz experiences a steady oscillation at 100&nbsp;Hz. This interactive simulation finds the oscillation and estimates its *lock-in domain* using the method of comparison systems [[1]](#1).
 
-[![Dragging the initial point of the trajectory in the phase portrait](docs/demo.gif)](https://antonponmath.github.io/pll-portrait/)
+<p align="center">
+  <a href="https://antonponmath.github.io/pll-portrait/"><img src="docs/demo.gif" width="648" alt="Dragging the initial point of the trajectory in the phase portrait"></a>
+</p>
 
 ## To run locally
 
