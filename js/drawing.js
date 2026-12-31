@@ -1,6 +1,6 @@
 // Draws the phase portrait as SVG
 
-import { ONE_SEPARATRIX, TWO_SEPARATRICES } from "./portrait.js";
+import { NO_ESTIMATE, ONE_SEPARATRIX, TWO_SEPARATRICES } from "./portrait.js";
 
 // ---------- Layout ----------
 
@@ -142,18 +142,17 @@ export function cutAtPassage(points, passage) {
 function drawLockinSeparatrices(pen, { lockinUpper, lockinLower, lockinCase }) {
   const cls = "lockin-line";
   const arrow = (curve, value, direction) => separatrixArrow(pen, curve, value, direction, cls);
-  const upperCls = lockinCase === TWO_SEPARATRICES ? cls : `${cls} dotted`; // dotted if it is not a bound
-  const svg = pen.line(cutAtPassage(lockinUpper.points, LAST_PASSAGE_UPPER), upperCls)
-    + pen.line(cutAtPassage(lockinLower.points, LAST_PASSAGE_LOWER), cls)
-    + arrow(lockinLower, -SEPARATRIX_ARROW, +1);
-  if (lockinCase === TWO_SEPARATRICES) {
-    return svg
-      + arrow(lockinLower, SEPARATRIX_ARROW, +1)
-      + arrow(lockinUpper, SEPARATRIX_ARROW, -1)
-      + arrow(lockinUpper, -SEPARATRIX_ARROW, -1);
-  }
-  if (lockinCase === ONE_SEPARATRIX) return svg + arrow(lockinLower, -SEPARATRIX_ARROW, -1); // it turns back
-  return svg;
+  const line = (points, isBound) => pen.line(points, isBound ? cls : `${cls} dotted`);
+  const svg = line(cutAtPassage(lockinUpper.points, LAST_PASSAGE_UPPER), lockinCase === TWO_SEPARATRICES)
+    + line(cutAtPassage(lockinLower.points, LAST_PASSAGE_LOWER), lockinCase !== NO_ESTIMATE);
+  if (lockinCase === NO_ESTIMATE) return svg;
+  const lowerArrow = arrow(lockinLower, -SEPARATRIX_ARROW, +1);
+  if (lockinCase === ONE_SEPARATRIX) return svg + lowerArrow + arrow(lockinLower, -SEPARATRIX_ARROW, -1); // it turns back
+  return svg
+    + lowerArrow
+    + arrow(lockinLower, SEPARATRIX_ARROW, +1)
+    + arrow(lockinUpper, SEPARATRIX_ARROW, -1)
+    + arrow(lockinUpper, -SEPARATRIX_ARROW, -1);
 }
 
 function drawTrajectory(pen, trajectory) {

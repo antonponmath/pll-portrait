@@ -1103,6 +1103,14 @@ def test_presets_replicate_paper(
     assert page.locator("#unbalance-value").inner_text() == ("10.0%" if separatrices == 2 else "15.0%")
 
 
+def test_separatrices_are_dotted_without_estimate(page: Page) -> None:
+    page.locator(".presets").get_by_role("button", name="d", exact=True).click()
+    page.locator("#unbalance").fill("20")
+    assert page.locator("#portrait .lockin-fill").count() == 0
+    assert page.locator("#portrait .lockin-line.dotted").count() == 2
+    assert page.locator("#portrait .lockin-line").count() == 2  # no solid lines or arrows
+
+
 def test_presets_reset_start(page: Page) -> None:
     def click(preset: str) -> None:
         page.locator(f".presets button[value=\"{preset}\"]").click()
